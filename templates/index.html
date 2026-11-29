@@ -11,22 +11,22 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/workspace.css">
+  <link rel="stylesheet" href="/static/workspace.css?v=personalized-dashboard-1">
   <link rel="stylesheet" href="/static/mobile-responsive.css">
-  <link rel="stylesheet" href="/static/dashboard-desktop.css">
+  <link rel="stylesheet" href="/static/dashboard-desktop.css?v=personalized-dashboard-1">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/lib/marked.umd.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" defer></script>
-  <script src="/static/i18n.js" defer></script>
+  <script src="/static/i18n.js?v=personalized-dashboard-1" defer></script>
   <script src="/static/subscription-ui.js" defer></script>
   <script src="/static/task-state.js" defer></script>
-  <script src="/static/script.js" defer></script>
+  <script src="/static/script.js?v=personalized-dashboard-1" defer></script>
   <script src="/static/app-viewport.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#composer-input" data-i18n="skipToMessage">Skip to message box</a>
 
-  <div class="app ennoic-app" id="app" data-user-id="{{ user.id }}" data-user-email="{{ user.email }}" data-sidebar="open" data-task-panel="open" data-mobile-view="chat">
+  <div class="app ennoic-app" id="app" data-user-id="{{ user.id }}" data-user-email="{{ user.email }}" data-user-nickname="{{ user.nickname }}" data-sidebar="open" data-task-panel="open" data-mobile-view="chat">
     <div id="sidebar-hover-zone" aria-hidden="true"></div>
     <nav class="rail" aria-label="Primary navigation">
       <button class="nav" id="toggle-sidebar" type="button" aria-label="Collapse sidebar" title="Collapse sidebar" aria-controls="sidebar" aria-expanded="true" data-i18n-aria-label="collapseSidebar" data-i18n-title="collapseSidebar">
@@ -36,7 +36,7 @@
         <button class="nav" id="open-settings" type="button" aria-label="Settings" title="Settings" data-i18n-aria-label="settings" data-i18n-title="settings">
           <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
         </button>
-        <span class="avatar" aria-label="{{ user.nickname or 'Account' }}">{{ (user.nickname or 'E')[0]|upper }}</span>
+        <span class="avatar" aria-label="{{ user.nickname or 'My Account' }}">{{ (user.nickname or 'M')[0]|upper }}</span>
       </div>
     </nav>
 
@@ -67,8 +67,8 @@
         <p class="history-status" id="history-status" role="status" aria-live="polite" hidden></p>
       </nav>
       <div class="account-menu-user" role="group" aria-label="Account">
-        <span class="dashboard-avatar" aria-hidden="true">{{ (user.nickname or 'E')[0]|upper }}</span>
-        <p class="account-email" title="{{ user.email }}">{{ user.email }}</p>
+        <span class="dashboard-avatar" aria-hidden="true">{{ (user.nickname or 'M')[0]|upper }}</span>
+        <p class="account-name" id="dashboard-account-name">{{ user.nickname or 'My Account' }}</p>
         <span class="pro-badge" id="account-pro-badge" aria-label="Ennoic Pro subscriber" title="Ennoic Pro" {% if account_plan != 'pro' %}hidden{% endif %}>PRO</span>
       </div>
       <div class="ennoic-pwa-tools" data-pwa-install-slot hidden></div>
@@ -122,7 +122,7 @@
           <div class="stage" id="stage" data-chat-state="empty">
             <section class="hero" id="hero">
               <div class="orb" aria-hidden="true"></div>
-              <h1><span id="greeting" data-i18n="greetingMorning">Good morning</span>{% if user.nickname %}, {{ user.nickname }}{% endif %}.<br><span data-i18n="whatsOnYourMind">What’s on your mind?</span></h1>
+              <h1><span id="greeting">Good morning.</span><br><span id="conversation-starter">What’s on your mind?</span></h1>
             </section>
             <div class="thread" id="thread">
               <section class="empty" id="empty-state" hidden>

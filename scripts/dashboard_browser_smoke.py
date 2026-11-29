@@ -100,6 +100,42 @@ def main():
                 page.locator("#password").fill("dashboard-local-password-2026")
                 page.get_by_role("button", name="Continue", exact=True).click()
                 expect(page.locator("#task-status")).to_contain_text("3 tasks")
+                expect(page.locator("#dashboard-account-name")).to_have_text("My Account")
+                expect(page.locator(".dashboard-avatar")).to_have_text("M")
+                expect(page.locator(".account-menu-user")).not_to_contain_text(user["email"])
+                local_hour = page.evaluate("new Date().getHours()")
+                local_greeting = "Up late?" if local_hour >= 21 or local_hour < 5 else (
+                    "Good morning." if local_hour < 12 else
+                    "Good afternoon." if local_hour < 17 else "Good evening."
+                )
+                expect(page.locator("#greeting")).to_have_text(local_greeting)
+                page.evaluate("""() => {
+                  window.__qaNativeGetHours = Date.prototype.getHours;
+                  Date.prototype.getHours = function() { return window.__qaLocalHour; };
+                }""")
+                for hour, greeting in [
+                    (4, "Up late?"), (5, "Good morning."), (11, "Good morning."),
+                    (12, "Good afternoon."), (16, "Good afternoon."),
+                    (17, "Good evening."), (20, "Good evening."),
+                    (21, "Up late?"), (0, "Up late?"),
+                ]:
+                    page.evaluate("(hour) => { window.__qaLocalHour = hour; document.getElementById('new-chat').click(); }", hour)
+                    expect(page.locator("#greeting")).to_have_text(greeting)
+                starter_samples = page.evaluate("""() => {
+                  const samples = [];
+                  for (let i = 0; i < 120; i++) {
+                    document.getElementById('new-chat').click();
+                    samples.push(document.getElementById('conversation-starter').textContent);
+                  }
+                  Date.prototype.getHours = window.__qaNativeGetHours;
+                  return samples;
+                }""")
+                assert len(set(starter_samples)) >= 30, len(set(starter_samples))
+                assert all(a != b for a, b in zip(starter_samples, starter_samples[1:]))
+                stable_starter = page.locator("#conversation-starter").text_content()
+                page.locator('[data-task-view="upcoming"]').click()
+                expect(page.locator("#conversation-starter")).to_have_text(stable_starter)
+                checks.append("neutral missing-name fallback, browser-local greeting periods and 120 stable/non-repeating randomized starter selections")
                 for view, count in [("today", 3), ("upcoming", 1), ("overdue", 1), ("open", 7), ("completed", 0)]:
                     expect(page.locator(f'[data-task-count="{view}"]')).to_have_text(str(count))
                 baseline_requests = len(task_requests)
@@ -239,6 +275,43 @@ def main():
                     page.locator("#toggle-sidebar").click()
                 page.locator("#open-settings").click()
                 expect(page.locator("#settings-app")).to_be_visible()
+                expect(page.locator("#settings-page-title")).to_have_text("Settings")
+                expect(page.locator("#password-form")).to_have_count(0)
+                expect(page.locator("body")).not_to_contain_text("Ennoic will confirm cancellation with your payment provider before deletion")
+                page.locator('.settings-nav-item[data-section="profile"]').click()
+                expect(page.locator(".profile-email")).to_have_text(user["email"])
+                page.locator('.settings-nav-item[data-section="account"]').click()
+                expect(page.locator("#account-card-title")).to_be_visible()
+                page.locator("#delete-account").click()
+                delete_message = page.locator("#ennoic-confirmation-message")
+                expect(delete_message).to_contain_text("permanent deletion")
+                expect(delete_message).to_contain_text("30 days")
+                expect(delete_message).to_contain_text("payment-provider subscription")
+                pro_delete_copy = page.evaluate("EnnoicI18n.translate('en', 'deleteAccountProConfirm')")
+                assert all(text in pro_delete_copy for text in ("payment provider", "cancel", "30 days", "permanent", "refund"))
+                page.locator("[data-confirmation-cancel]").click()
+                page.locator("#settings-nickname").fill("Dashboard Friend")
+                page.locator("#nickname-form button").click()
+                expect(page.locator("#nickname-feedback")).to_have_text("Nickname saved.")
+                page.go_back()
+                expect(page.locator("#dashboard-account-name")).to_have_text("Dashboard Friend")
+                expect(page.locator(".dashboard-avatar")).to_have_text("D")
+                expect(page.locator("#greeting")).to_contain_text("Dashboard Friend")
+                page.evaluate("""() => {
+                  window.__qaLocalHour = 4;
+                  Date.prototype.getHours = function() { return window.__qaLocalHour; };
+                }""")
+                for hour, greeting in [
+                    (4, "Up late, Dashboard Friend?"),
+                    (5, "Good morning, Dashboard Friend."),
+                    (12, "Good afternoon, Dashboard Friend."),
+                    (17, "Good evening, Dashboard Friend."),
+                    (21, "Up late, Dashboard Friend?"),
+                ]:
+                    page.evaluate("(value) => { window.__qaLocalHour = value; }", hour)
+                    page.locator("#new-chat").click()
+                    expect(page.locator("#greeting")).to_have_text(greeting)
+                page.evaluate("Date.prototype.getHours = window.__qaNativeGetHours")
                 checks.append("settings navigation")
                 # Deliver an intentionally stale startup history after a real
                 # chat reply has arrived. It must preserve the new conversation.

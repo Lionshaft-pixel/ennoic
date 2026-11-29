@@ -206,7 +206,7 @@ class PaddleBillingTests(unittest.TestCase):
 
         with patch("paddle_billing.requests.request") as no_request:
             settings = client.get("/settings")
-            self.assertIn("remaining paid time", settings.get_data(as_text=True))
+            self.assertNotIn("remaining paid time", settings.get_data(as_text=True))
             invalid = client.delete("/api/account", json={"email": "wrong@example.com"})
             self.assertEqual(invalid.status_code, 400)
             no_request.assert_not_called()
@@ -747,7 +747,7 @@ class PaddleBillingTests(unittest.TestCase):
 
         client = self.authenticated_client()
         settings = client.get("/settings").get_data(as_text=True)
-        self.assertIn("previous Razorpay subscription record", settings)
+        self.assertNotIn("previous Razorpay subscription record", settings)
         with patch.object(
             billing.subscription_service,
             "ensure_subscription_canceled",

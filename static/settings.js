@@ -7,6 +7,7 @@
   const navItems = [...document.querySelectorAll(".settings-nav-item")];
   const panels = [...document.querySelectorAll("[data-settings-panel]")];
   const languageKey = `ennoic-mind:language:${app.dataset.userId}`;
+  const nicknameUpdateKey = `ennoic-mind:nickname-update:${app.dataset.userId}`;
   const fallbackLanguageKey = "ennoic-mind:language";
   let language = "en";
   try {
@@ -35,7 +36,10 @@
 
   function updateActiveSectionTitle() {
     const active = navItems.find((item) => item.getAttribute("aria-current") === "page");
-    if (active) $("settings-page-title").textContent = active.querySelector("span").textContent;
+    if (active) {
+      $("settings-page-title").textContent = active.dataset.section === "general"
+        ? t("settings") : active.querySelector("span").textContent;
+    }
   }
 
   function selectSection(section) {
@@ -164,30 +168,11 @@
     event.preventDefault();
     const button = event.currentTarget.querySelector("button"); button.disabled = true;
     try {
-      await postJSON("/api/account/nickname", {nickname: $("settings-nickname").value});
+      const {nickname} = await postJSON("/api/account/nickname", {nickname: $("settings-nickname").value});
+      try { localStorage.setItem(nicknameUpdateKey, JSON.stringify({nickname})); } catch { /* Dashboard HTML remains authoritative on navigation. */ }
       $("nickname-feedback").textContent = t("nicknameSaved");
     } catch (error) { $("nickname-feedback").textContent = error.message; }
     finally { button.disabled = false; }
-  });
-
-  $("password-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const button = $("password-submit");
-    const feedback = $("password-feedback");
-    const values = new FormData(form);
-    button.disabled = true;
-    feedback.textContent = "";
-    try {
-      await postJSON("/api/account/password", {
-        current_password: values.get("current_password"),
-        new_password: values.get("new_password"),
-      });
-      form.reset();
-      feedback.textContent = t("passwordChanged");
-    } catch (error) {
-      feedback.textContent = error.message || t("accountSaveFailed");
-    } finally { button.disabled = false; }
   });
 
   $("delete-account").addEventListener("click", async (event) => {

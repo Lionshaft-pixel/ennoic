@@ -70,7 +70,7 @@
   .history-item[aria-current] { color: var(--text); }
   .account-menu-user { gap: 10px; margin-top: 8px; padding: 12px 32px 4px 8px; min-height: 50px; }
   .dashboard-avatar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg,#4a34b8,#7c62f5); color: white; font-size: 12px; }
-  .account-menu-user .account-email { flex: 1; font-size: 12px; color: var(--text); }
+  .account-menu-user .account-name { flex: 1; font-size: 12px; color: var(--text); }
   .pro-badge { border: 0; padding: 2px 3px; background: transparent; color: #9a85ff; letter-spacing: 0; }
   .main { grid-column: 2; grid-row: 1; background: radial-gradient(800px 420px at 50% -8%,rgba(109,79,240,.1),transparent 65%),var(--bg); }
   .top { position: absolute; top: 0; left: 0; right: calc(max(320px, var(--task-panel-size, 37.5%)) + 6px); height: 54px; min-height: 54px; padding: 0 18px; gap: 8px; }
@@ -129,7 +129,7 @@
   .hero .orb::before { content: ""; position: absolute; inset: -18%; border-radius: 50%; background: conic-gradient(transparent,rgba(171,152,255,.95),transparent 38%,rgba(109,79,240,.5),transparent 78%); mask: radial-gradient(circle closest-side,transparent 76%,#000 80%,#000 88%,transparent 92%); }
   .hero { margin: auto 0 32px; }
   .hero h1 { font-size: 28px; font-weight: 500; letter-spacing: -.035em; line-height: 1.25; }
-  .hero h1 [data-i18n="whatsOnYourMind"] { background: none; color: var(--muted); }
+  .hero h1 #conversation-starter { background: none; color: var(--muted); }
   .ennoic-app .composer { width: min(100%, 700px); max-width: 700px; align-items: flex-end; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); padding: 9px 9px 9px 20px; box-shadow: none; }
   .composer textarea { min-height: 34px; max-height: 160px; padding: 6px 0; font-size: 14px; }
   .composer .send { border-radius: 50%; background: var(--accent); color: #fff; }

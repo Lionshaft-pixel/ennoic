@@ -56,7 +56,8 @@ button:disabled { cursor: not-allowed; }
 .rail-end { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: auto; }
 .avatar { display: grid; width: 28px; height: 28px; place-items: center; overflow: hidden; margin-top: 2px; border-radius: 50%; background: linear-gradient(135deg, #c4b5fd, #7c3aed); color: #fff; font-size: 11px; font-weight: 650; text-overflow: ellipsis; }
 .account-menu-user { display: flex; min-width: 0; flex: none; align-items: center; gap: 7px; margin-top: 10px; padding: 10px 2px 0; border-top: 1px solid var(--border); }
-.account-menu-user .account-email { min-width: 0; flex: 1; margin: 0; padding: 0; border: 0; }
+.account-menu-user .account-name { min-width: 0; flex: 1; margin: 0; padding: 0; border: 0; }
+.account-name { overflow: hidden; color: var(--text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .pro-badge { display: inline-flex; flex: none; align-items: center; justify-content: center; padding: 3px 7px; border: 1px solid rgba(246, 208, 89, .38); border-radius: 999px; background: linear-gradient(135deg, rgba(246, 208, 89, .2), rgba(184, 134, 11, .12)); color: #f6d76f; font-size: 9px; font-weight: 800; letter-spacing: .09em; line-height: 1.2; }
 .pro-badge:focus-visible { outline: 2px solid #f6d76f; outline-offset: 2px; }
 .subscription-loading { color: var(--muted); font-size: 12px; }
@@ -140,7 +141,7 @@ button:disabled { cursor: not-allowed; }
 .orb { width: 52px; height: 52px; margin: 0 auto 24px; border-radius: 50%; background: radial-gradient(circle at 36% 28%, #f6dcff 0, #c77dff 32%, #9b3fe8 70%, #7a2bd6 100%); box-shadow: 0 10px 36px rgb(168 85 247 / 38%), inset 0 -6px 12px rgb(90 20 170 / 35%), inset 0 4px 8px rgb(255 255 255 / 50%); animation: orb-breathe 5s ease-in-out infinite; }
 @keyframes orb-breathe { 50% { transform: scale(1.06); } }
 .hero h1 { margin: 0; font-size: clamp(21px, 2.4vw, 27px); font-weight: 400; line-height: 1.45; letter-spacing: -.025em; }
-.hero h1 [data-i18n="whatsOnYourMind"] { background: linear-gradient(90deg, var(--accent), #c026d3); background-clip: text; color: transparent; }
+.hero h1 #conversation-starter { background: linear-gradient(90deg, var(--accent), #c026d3); background-clip: text; color: transparent; }
 .thread { display: none; width: min(100%, 720px); min-height: 0; flex: 1; flex-direction: column; gap: 18px; overflow-y: auto; padding: 8px 4px 20px; }
 .stage[data-chat-state="active"] .hero { display: none; }
 .stage[data-chat-state="active"] .thread { display: flex; }

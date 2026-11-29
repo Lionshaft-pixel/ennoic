@@ -12,8 +12,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/settings.css">
   <link rel="stylesheet" href="/static/mobile-responsive.css">
-  <script src="/static/i18n.js" defer></script>
-  <script src="/static/settings.js" defer></script>
+  <script src="/static/i18n.js?v=personalized-dashboard-1" defer></script>
+  <script src="/static/settings.js?v=personalized-dashboard-1" defer></script>
 </head>
 <body>
   <a class="settings-skip" href="#settings-content" data-i18n="skipToSettings">Skip to settings</a>
@@ -53,7 +53,7 @@
       <div class="settings-content-inner">
         <header class="settings-page-header">
           <p class="settings-eyebrow">ENNOIC</p>
-          <h1 id="settings-page-title" data-i18n="settingsGeneral">General</h1>
+          <h1 id="settings-page-title" data-i18n="settings">Settings</h1>
         </header>
 
         <section class="settings-panel" data-settings-panel="general" aria-labelledby="general-card-title">
@@ -103,26 +103,9 @@
             </div>
             <button class="settings-button quiet-button" id="manage-paddle-subscription" type="button" data-i18n="manageSubscription" hidden>Manage subscription</button>
           </div>
-          <section class="account-subsection" aria-labelledby="password-settings-title">
-            <h3 id="password-settings-title" data-i18n="passwordSettingsTitle">Password</h3>
-            <form class="settings-form" id="password-form">
-              <label for="current-password" data-i18n="currentPassword">Current password</label>
-              <input id="current-password" name="current_password" type="password" autocomplete="current-password" required>
-              <label for="new-password" data-i18n="newPassword">New password</label>
-              <input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" required>
-              <p class="form-hint" data-i18n="passwordLengthHint">Use at least 12 characters.</p>
-              <button class="settings-button primary-button" id="password-submit" type="submit" data-i18n="changePassword">Change password</button>
-              <p class="settings-feedback" id="password-feedback" role="status" aria-live="polite"></p>
-            </form>
-          </section>
           <div class="danger-card"><div><h3 data-i18n="deleteAccount">Delete account</h3>
-            {% if account.provider == 'razorpay' and account.status == 'expired' %}
-            <p data-i18n="deleteAccountPastSubscriptionExplanation">Ennoic has a previous Razorpay subscription record. Before scheduling deletion and before permanently removing your data, it will verify that the subscription cannot renew. If it cannot verify this because the provider is unavailable, permanent deletion may take longer.</p>
-            {% elif account.provider in ['paddle', 'razorpay'] and account.status in ['active', 'past_due', 'canceled'] %}
-            <p data-i18n="deleteAccountProExplanation">Ennoic will confirm cancellation with your payment provider before deletion and check again before permanently removing your data. An active subscription normally stops renewing at the end of its paid period; a past-due or paused subscription may stop sooner. Your account is disabled immediately. You can use remaining paid time only if you restore your account within 30 days. If Ennoic cannot verify cancellation because the provider is unavailable, permanent deletion may take longer. Deletion does not automatically refund charges.</p>
+            {% if account.provider in ['paddle', 'razorpay'] and account.status in ['active', 'past_due', 'canceled'] %}
             {% if account.period_end %}<p class="form-hint"><span data-i18n="subscriptionPaidThrough">Current paid period ends:</span> <time>{{ account.period_end[:10] }}</time></p>{% endif %}
-            {% else %}
-            <p data-i18n="deleteAccountExplanation">Your account is disabled immediately. Its server data is normally permanently removed after 30 days. If Ennoic cannot verify that a payment-provider subscription will stop renewing, deletion may take longer. Sign in during the first 30 days to restore it.</p>
             {% endif %}
           </div><button class="settings-button danger-button" id="delete-account" type="button" data-i18n="deleteAccount">Delete account</button></div>
           <p class="settings-feedback" id="account-feedback" role="status" aria-live="polite"></p>

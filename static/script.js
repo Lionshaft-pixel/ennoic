@@ -8,6 +8,7 @@ const USER_ID = document.getElementById("app").dataset.userId;
 const STORAGE_KEY = `ennoic-mind:conversations:${USER_ID}`;
 const ACTIVE_ID_KEY = `ennoic-mind:active-conversation:${USER_ID}`;
 const LANGUAGE_KEY = `ennoic-mind:language:${USER_ID}`;
+const NICKNAME_UPDATE_KEY = `ennoic-mind:nickname-update:${USER_ID}`;
 const PANEL_SIZE_KEY = "ennoic-mind:panel-size";
 const TASK_PANEL_KEY = "ennoic-mind:task-panel";
 
@@ -24,6 +25,8 @@ const els = {
   newChat: $("new-chat"), search: $("search"), list: $("history-list"), listEmpty: $("history-empty"),
   historyStatus: $("history-status"),
   thread: $("thread"), stage: $("stage"), greeting: $("greeting"), empty: $("empty-state"), messages: $("messages"),
+  starter: $("conversation-starter"), accountName: $("dashboard-account-name"),
+  avatars: [...document.querySelectorAll(".rail .avatar, .dashboard-avatar")],
   form: $("composer"), input: $("composer-input"), send: $("send"),
   openSettings: $("open-settings"),
   upgrade: $("app-upgrade"),
@@ -46,10 +49,146 @@ let editingTaskId = null;
 const mobile = window.matchMedia("(max-width: 940px)");
 const stackedPanels = window.matchMedia("(max-width: 940px)");
 const t = (key, values) => EnnoicI18n.translate(language, key, values);
+const conversationStarters = {
+  en: [
+    "What's on your mind?",
+    "What are we working on today?",
+    "Got something to organize?",
+    "Where should we start?",
+    "What's the plan?",
+    "What's next on your list?",
+    "Anything you need to remember?",
+    "Let's get things moving.",
+    "What needs your attention?",
+    "What's on the agenda?",
+    "Ready to make some progress?",
+    "What can I help you sort out?",
+    "Got a busy day ahead?",
+    "Let's clear your head.",
+    "What should we tackle first?",
+    "Anything you've been putting off?",
+    "Let's make a plan.",
+    "What's worth focusing on?",
+    "Need to get something done?",
+    "What are we figuring out today?",
+    "What's on your plate?",
+    "Anything to get off your mind?",
+    "Let's put things in order.",
+    "What would you like to work on?",
+    "What's one thing we can finish?",
+    "Got deadlines coming up?",
+    "What's keeping you busy?",
+    "Let's turn those thoughts into a plan.",
+    "What should we prioritize?",
+    "Anything you want to get done today?",
+    "What's on your schedule?",
+    "Let's get organized.",
+    "What needs sorting out?",
+    "What have you been meaning to do?",
+    "Got a project in mind?",
+    "What's the next step?",
+    "Need help planning something?",
+    "Anything important coming up?",
+    "Let's make today productive.",
+    "What can we simplify?",
+    "What should we focus on?",
+    "Need to clear your to-do list?",
+    "What's waiting to get done?",
+    "Let's figure things out.",
+    "What would make today easier?",
+    "Anything you'd like to plan ahead?",
+    "What's been on your mind lately?",
+    "Ready when you are.",
+    "What can we tackle together?",
+    "Where do you want to begin?",
+  ],
+  es: [
+    "¿Qué tienes en mente?",
+    "¿En qué trabajamos hoy?",
+    "¿Qué organizamos?",
+    "¿Por dónde empezamos?",
+    "¿Cuál es el plan?",
+    "¿Qué sigue en tu lista?",
+    "¿Qué necesitas recordar?",
+    "¿Qué requiere tu atención?",
+    "¿Qué quieres priorizar?",
+    "Hagamos un plan.",
+    "¿Qué podemos terminar hoy?",
+    "¿Qué te haría el día más fácil?",
+    "¿Qué tienes pendiente?",
+    "Cuando quieras, empezamos.",
+    "¿Qué podemos resolver juntos?",
+  ],
+  fr: [
+    "Qu’avez-vous en tête ?",
+    "Sur quoi travaillons-nous aujourd’hui ?",
+    "Qu’aimeriez-vous organiser ?",
+    "Par où commencer ?",
+    "Quel est le plan ?",
+    "Quelle est la prochaine étape ?",
+    "Que faut-il retenir ?",
+    "Qu’est-ce qui mérite votre attention ?",
+    "Que voulez-vous prioriser ?",
+    "Faisons un plan.",
+    "Que peut-on terminer aujourd’hui ?",
+    "Qu’est-ce qui vous faciliterait la journée ?",
+    "Qu’avez-vous en attente ?",
+    "Quand vous voulez, on commence.",
+    "Que peut-on résoudre ensemble ?",
+  ],
+};
 let hasMoreConversationHistory = false;
 let conversationHistoryLimit = null;
 let initialHistoryLoaded = false;
 const conversationsStartedDuringLoad = new Set();
+let previousConversationStarter = null;
+
+function chooseConversationStarter() {
+  const phrases = conversationStarters[language] || conversationStarters.en;
+  const options = phrases.filter((phrase) => phrase !== previousConversationStarter);
+  previousConversationStarter = options[Math.floor(Math.random() * options.length)];
+  els.starter.textContent = previousConversationStarter;
+}
+
+function updateGreeting() {
+  const hour = new Date().getHours();
+  const nickname = els.app.dataset.userNickname.trim();
+  if (hour >= 21 || hour < 5) {
+    els.greeting.textContent = nickname
+      ? t("greetingLateNamed", { nickname })
+      : t("greetingLate");
+    return;
+  }
+  const greetingKey = hour < 12 ? "greetingMorning"
+    : hour < 17 ? "greetingAfternoon" : "greetingEvening";
+  els.greeting.textContent = `${t(greetingKey)}${nickname ? `, ${nickname}` : ""}.`;
+}
+
+function applyDashboardNickname(nickname) {
+  const savedNickname = typeof nickname === "string" ? nickname.trim() : "";
+  const accountName = savedNickname || t("accountFallback");
+  els.app.dataset.userNickname = savedNickname;
+  els.accountName.textContent = accountName;
+  els.avatars.forEach((avatar) => {
+    avatar.textContent = [...accountName][0].toLocaleUpperCase(language);
+    if (avatar.classList.contains("avatar")) avatar.setAttribute("aria-label", accountName);
+  });
+}
+
+function applyNicknameUpdate(serialized) {
+  if (!serialized) return;
+  try {
+    const update = JSON.parse(serialized);
+    if (typeof update.nickname === "string") applyDashboardNickname(update.nickname);
+  } catch { /* Ignore malformed local profile notifications. */ }
+}
+
+window.addEventListener("storage", (event) => {
+  if (event.key === NICKNAME_UPDATE_KEY && event.newValue) applyNicknameUpdate(event.newValue);
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) updateGreeting();
+});
 
 function loadConversations() {
   try {
@@ -1433,6 +1572,8 @@ els.form.addEventListener("submit", (e) => {
 function startNewChat() {
   activeId = null;
   saveConversations();
+  updateGreeting();
+  chooseConversationStarter();
   render();
   els.input.focus();
   if (mobile.matches) setSidebar(false);
@@ -1539,17 +1680,24 @@ const subscriptionView = EnnoicSubscriptionUI.createSubscriptionView({
 });
 $("app-entitlements-retry").addEventListener("click", subscriptionView.refresh);
 window.addEventListener("pageshow", (event) => {
-  if (event.persisted) subscriptionView.refresh();
+  if (event.persisted) {
+    try {
+      applyNicknameUpdate(localStorage.getItem(NICKNAME_UPDATE_KEY));
+      localStorage.removeItem(NICKNAME_UPDATE_KEY);
+    } catch { /* The server-rendered nickname remains available without local storage. */ }
+    subscriptionView.refresh();
+  } else {
+    try { localStorage.removeItem(NICKNAME_UPDATE_KEY); } catch { /* The server-rendered nickname remains authoritative. */ }
+  }
+  updateGreeting();
 });
 subscriptionView.refresh();
 
 /* ---------- Start ---------- */
 EnnoicI18n.applyTranslations(language);
-const greetingHour = new Date().getHours();
-const greetingKey = greetingHour < 12 ? "greetingMorning"
-  : greetingHour < 18 ? "greetingAfternoon" : "greetingEvening";
-els.greeting.dataset.i18n = greetingKey;
-EnnoicI18n.applyTranslations(language);
+applyDashboardNickname(els.app.dataset.userNickname);
+updateGreeting();
+chooseConversationStarter();
 setSidebar(!mobile.matches);
 updateResponsiveControls();
 setMobileView("chat");
