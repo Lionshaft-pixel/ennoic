@@ -84,8 +84,7 @@ prototype route. No active routes or tests depend on either prototype.
 - Motion checks sample the rendered entrance transform, progressive heading
   characters, delayed form activation, and continuous lavender palette changes
   on desktop and mobile, including an OS reduced-motion preference. The welcome
-  plays the full prototype sequence by default; its explicit **Skip animation**
-  control immediately reveals the form and disables motion for that visit.
+  plays the full prototype sequence before the nickname form activates.
 - Existing dashboard smoke: all task/cache/count/search/CRUD, sidebar hover/resize,
   conversation/title races, settings, error recovery, and 390–1440px layouts passed.
 - Existing PWA and Android Back browser checks passed without page errors.

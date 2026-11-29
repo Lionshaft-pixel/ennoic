@@ -35,7 +35,7 @@ def main():
         logging.getLogger("werkzeug").setLevel(logging.ERROR)
         store.initialize()
         users = []
-        for kind in ("desktop", "mobile", "mobile-motion", "mobile-skip-motion"):
+        for kind in ("desktop", "mobile", "mobile-motion"):
             user = store.create_user(kind + "@example.com", "browser-memory-password", nickname_pending=True)
             store.verify_email(user["id"])
             users.append(user)
@@ -48,7 +48,7 @@ def main():
                 edge = Path("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")
                 options = {"executable_path": str(edge)} if edge.exists() else {}
                 browser = p.chromium.launch(headless=True, args=["--renderer-process-limit=2"], **options)
-                for user, width, reduced, skipped_animation in zip(users, (1440, 390, 390, 390), (False, True, False, True), (False, False, False, True)):
+                for user, width, reduced in zip(users, (1440, 390, 390), (False, True, False)):
                     context = browser.new_context(viewport={"width": width, "height": 900 if width > 400 else 844}, reduced_motion="reduce" if reduced else "no-preference")
                     context.add_init_script("""document.addEventListener('DOMContentLoaded', () => {
                       const circle = document.querySelector('.arc.o'); if (!circle) return;
@@ -78,37 +78,28 @@ def main():
                     expect(page).to_have_url(origin + "/onboarding/nickname")
                     page.wait_for_load_state("load")
                     expect(page.get_by_role("heading", name="Hi! What should we call you?")).to_be_visible()
-                    if skipped_animation:
-                        page.locator("#skip-animation").click()
                     expect(page.locator("body")).to_have_class(re.compile(r"\bready\b"))
                     frames = page.evaluate("window.nicknameMotion")
-                    if skipped_animation:
-                        expect(page.locator("body")).to_have_class(re.compile(r"\bmotion-reduced\b"))
-                        assert not page.locator("#s1 .rest").evaluate("element => element.inert")
-                    else:
-                        assert any(frame["scale"] < .9 and frame["y"] > 0 for frame in frames), frames[:3]
-                        assert frames[-1]["scale"] > .99
-                        assert any(0 < frame["shown"] < frame["total"] and frame["inert"] for frame in frames)
-                        expect(page.locator("#t .on")).to_have_count(len("Hi! What should we call you?"))
+                    assert any(frame["scale"] < .9 and frame["y"] > 0 for frame in frames), frames[:3]
+                    assert frames[-1]["scale"] > .99
+                    assert any(0 < frame["shown"] < frame["total"] and frame["inert"] for frame in frames)
+                    expect(page.locator("#t .on")).to_have_count(len("Hi! What should we call you?"))
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     assert not store.get_user(user["id"])["nickname_pending"]
                     page.locator("#n").fill("Zoë 王")
-                    if not skipped_animation:
-                        colors = page.evaluate("""() => new Promise(resolve => {
+                    colors = page.evaluate("""() => new Promise(resolve => {
                           const samples = [], start = performance.now();
                           function sample() {
                             samples.push(Number(getComputedStyle(document.documentElement).getPropertyValue('--p')));
                             if (performance.now() - start < 1300) requestAnimationFrame(sample);
                             else resolve(samples);
                           } sample();
-                        })""")
-                        assert any(0 < value < 1 for value in colors), colors
-                        assert len(set(round(value, 3) for value in colors)) > 10
-                        assert all(later >= earlier for earlier, later in zip(colors, colors[1:]))
-                        assert colors[-1] > .999
-                        checks.append(f"{width}px: circle rises from lowered/scaled position, heading types progressively before controls activate, pasted name continuously cross-fades to lavender")
-                    else:
-                        assert page.evaluate("Number(getComputedStyle(document.documentElement).getPropertyValue('--p'))") == 1
+                    })""")
+                    assert any(0 < value < 1 for value in colors), colors
+                    assert len(set(round(value, 3) for value in colors)) > 10
+                    assert all(later >= earlier for earlier, later in zip(colors, colors[1:]))
+                    assert colors[-1] > .999
+                    checks.append(f"{width}px: circle rises from lowered/scaled position, heading types progressively before controls activate, pasted name continuously cross-fades to lavender")
                     page.screenshot(path=str(output / f"onboarding-{width}.png"))
                     if width > 400:
                         page.route("**/api/account/nickname", lambda route: route.fulfill(status=503, json={"error": "Temporary save error. Retry."}))
@@ -116,26 +107,23 @@ def main():
                         expect(page.locator("#feedback")).to_contain_text("Temporary save error")
                         page.unroute("**/api/account/nickname")
                         page.locator("#go").click()
-                    elif not skipped_animation:
-                        page.locator("#go").click()
                     else:
-                        page.locator("#skip").click()
-                    if not skipped_animation:
-                        expect(page.locator("body")).to_have_class(re.compile(r"\bdone\b"))
-                        expect(page.locator("#s2")).to_be_visible()
-                        page.wait_for_function("""() => {
+                        page.locator("#go").click()
+                    expect(page.locator("body")).to_have_class(re.compile(r"\bdone\b"))
+                    expect(page.locator("#s2")).to_be_visible()
+                    page.wait_for_function("""() => {
                           const bar = document.querySelector('.bar i');
                           if (!bar) return false;
                           const scale = new DOMMatrix(getComputedStyle(bar).transform).a;
                           return scale > .05 && scale < .95;
-                        }""")
-                        assert page.locator(".orb").evaluate("element => getComputedStyle(element, '::before').animationName") == "sp"
-                        checks.append(f"{width}px: arrival screen, rotating orb and animated progress bar complete before dashboard navigation")
+                    }""")
+                    assert page.locator(".orb").evaluate("element => getComputedStyle(element, '::before').animationName") == "sp"
+                    checks.append(f"{width}px: arrival screen, rotating orb and animated progress bar complete before dashboard navigation")
                     expect(page.locator("#app")).to_be_visible()
                     if width > 400:
                         expect(page.locator("#greeting").locator("..")).to_contain_text("Zoë 王")
                     else:
-                        assert store.get_user(user["id"])["nickname"] == ""
+                        assert store.get_user(user["id"])["nickname"] == "Zoë 王"
                     # Existing and skipped accounts can set/change a name in Settings.
                     page.goto(origin + "/settings")
                     page.locator('[data-section="account"]').click()

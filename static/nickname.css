@@ -75,13 +75,7 @@ h2{font-size:30px;font-weight:500;letter-spacing:-.035em;line-height:1.2;max-wid
 @media(max-width:600px){.logo{left:22px}}
 
 .scenery{position:fixed;inset:0;overflow:hidden;pointer-events:none}
-.skip{display:block;margin:18px auto 0;color:#c9bff0;font-size:13px;text-decoration:underline}
 #feedback{max-width:460px;color:#ffb5a5;min-height:24px;margin-top:10px}
 body{overflow-x:hidden;overflow-y:auto;min-height:100svh}
 .stage{min-height:100svh}h1{white-space:normal}
 @media(max-height:500px){.stage{position:relative;padding:90px 20px 50px}.arc{top:65vh}}
-.motion-skip{position:absolute;z-index:4;right:36px;top:calc(32px + env(safe-area-inset-top,0px));font-size:13px;color:#c8bfdc;padding:5px 0;text-decoration:underline}
-.motion-skip[hidden]{display:none}
-.motion-reduced *,.motion-reduced *:before{animation:none!important;transition:none!important}
-.motion-reduced .ch{opacity:1}
-@media(max-width:600px){.motion-skip{right:22px}}

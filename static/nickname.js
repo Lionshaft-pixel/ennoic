@@ -3,15 +3,10 @@
   const name = document.getElementById("n");
   const form = document.getElementById("f");
   const go = document.getElementById("go");
-  const skip = document.getElementById("skip");
   const feedback = document.getElementById("feedback");
   const heading = document.getElementById("t");
   const controls = document.querySelector("#s1 .rest");
-  const skipAnimation = document.getElementById("skip-animation");
   const root = document.documentElement;
-  // This welcome intentionally plays the supplied prototype's full sequence.
-  // Skipping motion is an explicit page action, rather than an OS-level bypass.
-  let reduce = false;
   let busy = false;
   let palette = 0;
   let paletteTarget = 0;
@@ -21,7 +16,7 @@
 
   // Interpolate the shared palette, so both horizon layers and their glow move
   // continuously even when a name is pasted or typing changes direction.
-  function setPalette(value, immediate = reduce) {
+  function setPalette(value, immediate = false) {
     if (value === paletteTarget && !immediate) return;
     paletteTarget = value;
     cancelAnimationFrame(paletteFrame);
@@ -42,7 +37,6 @@
   function revealControls() {
     document.body.classList.add("ready");
     controls.inert = false;
-    skipAnimation.hidden = true;
     name.focus();
   }
 
@@ -81,18 +75,17 @@
   name.addEventListener("input", updateInput);
   window.addEventListener("pageshow", updateInput);
   updateInput();
-  async function submit(skipped) {
+  async function submit() {
     if (busy) return;
-    busy = true; go.disabled = true; skip.disabled = true; feedback.textContent = "";
+    busy = true; go.disabled = true; feedback.textContent = "";
     try {
       const response = await fetch("/api/account/nickname", {
         method: "POST", credentials: "same-origin",
         headers: {"Content-Type": "application/json", "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content},
-        body: JSON.stringify(skipped ? {skip: true} : {nickname: name.value.trim()}),
+        body: JSON.stringify({nickname: name.value.trim()}),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Couldn't save your nickname. Please try again.");
-      if (skipped || reduce) { location.replace(data.next); return; }
       document.getElementById("hi").textContent = `Nice to meet you, ${data.nickname}.`;
       setPalette(1);
       document.body.classList.add("done"); name.blur();
@@ -106,22 +99,10 @@
       setTimeout(goToDashboard, 3800);
     } catch (error) {
       feedback.textContent = error.message;
-      busy = false; go.disabled = !name.value.trim(); skip.disabled = false;
+      busy = false; go.disabled = !name.value.trim();
     }
   }
-  form.addEventListener("submit", event => {event.preventDefault(); void submit(false);});
-  skip.addEventListener("click", () => void submit(true));
-  skipAnimation.addEventListener("click", () => {
-    reduce = true;
-    clearTimeout(typingTimer); clearTimeout(cursorTimer);
-    document.body.classList.add("motion-reduced");
-    document.body.classList.remove("intro");
-    heading.querySelectorAll(".ch").forEach(character => {
-      character.classList.add("on"); character.classList.remove("cur");
-    });
-    setPalette(paletteTarget, true);
-    revealControls();
-  });
+  form.addEventListener("submit", event => {event.preventDefault(); void submit();});
   typeHeading();
   // Establish the lowered circle before releasing its entrance transition.
   document.querySelector(".arc").getBoundingClientRect();
