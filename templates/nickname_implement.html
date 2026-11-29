@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ennoic — welcome</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--p:0;--warm:#f2892a;--vio:#b3a1ff;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#000;color:#f3f0ee;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input{font:inherit;color:inherit;background:none;border:0;outline:0}
+button{cursor:pointer}
+:focus-visible{outline:2px solid #b7a6ff;outline-offset:3px;border-radius:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- horizon: two layers cross-fade orange -> violet ---------- */
+.arc{position:absolute;left:50%;top:54vh;width:150vw;aspect-ratio:1;border-radius:50%;transform:translateX(-50%);z-index:1;
+transition:opacity 1s ease,transform 1.5s cubic-bezier(.6,0,.2,1)}
+.arc.o{opacity:calc(1 - var(--p));
+background:radial-gradient(ellipse 42vw 26vh at 50% 4vh,rgba(0,0,0,.6),transparent),linear-gradient(180deg,#1b0a04 0,#7a330d 14vh,#dc6a16 34vh,#f58a24 52vh,#f58a24);
+box-shadow:0 -2px 2px rgba(255,232,196,.9),0 -6px 40px 8px rgba(255,150,60,.5),inset 0 6px 34px rgba(255,200,130,.55)}
+.arc.v{opacity:var(--p);
+background:radial-gradient(ellipse 42vw 26vh at 50% 4vh,rgba(0,0,0,.6),transparent),linear-gradient(180deg,#140b36 0,#5f49c9 12vh,#9d89ff 30vh,#cabeff 50vh,#d6ccff);
+box-shadow:0 -2px 2px rgba(244,240,255,.98),0 -6px 46px 10px rgba(176,156,255,.6),0 -20px 120px 30px rgba(154,133,255,.28),inset 0 6px 40px rgba(220,208,255,.7)}
+.ridge{position:absolute;left:0;right:0;bottom:0;height:9vh;background:#050304;z-index:2;transition:opacity 1s;
+clip-path:polygon(0 55%,8% 35%,16% 60%,25% 40%,34% 58%,45% 30%,55% 55%,66% 38%,77% 60%,88% 35%,100% 55%,100% 100%,0 100%)}
+.bgv{position:fixed;inset:0;z-index:0;opacity:0;transition:opacity 1.6s ease;
+background:radial-gradient(760px 440px at 50% 34%,rgba(176,156,255,.28),transparent 68%),radial-gradient(900px 500px at 50% 0,rgba(109,79,240,.12),transparent 70%),#09090d}
+.done .bgv{opacity:1}
+.done .arc{opacity:0!important;transform:translateX(-50%) translateY(16vh) scale(.7)}
+.done .ridge{opacity:0}
+/* page entrance: the horizon starts lowered and rises into place */
+.intro .arc{opacity:0!important;transform:translateX(-50%) translateY(16vh) scale(.7)}
+.intro .ridge{opacity:0}
+
+/* ---------- content ---------- */
+.logo{position:absolute;z-index:3;left:36px;top:calc(30px + env(safe-area-inset-top,0px));font-weight:600;font-size:20px;letter-spacing:-.035em}
+.stage{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px 12vh;
+transition:opacity .7s ease,transform .7s ease,visibility 0s}
+h1{font:700 clamp(22px,4.6vw,56px)/1.1 Inter,system-ui,sans-serif;letter-spacing:-.035em;white-space:nowrap;text-wrap:balance;color:color-mix(in srgb,#d9ceff calc(var(--p)*100%),#f6efe9);transition:color .9s}
+#f{position:relative;display:flex;align-items:center;width:min(460px,88vw);height:58px;margin-top:38px;padding:0 9px 0 24px;border-radius:999px;
+background:rgba(12,8,6,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+border:1px solid color-mix(in srgb,var(--vio) calc(var(--p)*100%),rgba(255,170,90,.42));transition:border-color .9s,box-shadow .4s}
+#n:focus-visible{outline:0}
+#n{flex:1;min-width:0;font-size:18px;caret-color:color-mix(in srgb,var(--vio) calc(var(--p)*100%),var(--warm))}
+#n::placeholder{color:rgba(255,255,255,.38)}
+#go{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);color:rgba(255,255,255,.4);transition:background .5s,color .5s,transform .2s}
+#go:not(:disabled){background:color-mix(in srgb,#9079f8 calc(var(--p)*100%),var(--warm));color:#fff}
+#go:not(:disabled):hover{transform:scale(1.06)}
+#go:disabled{cursor:default}
+.note{margin-top:18px;font-size:13px;color:color-mix(in srgb,rgba(206,194,255,.8) calc(var(--p)*100%),rgba(255,255,255,.45));transition:color .9s}
+.ch{opacity:0}.ch.on{opacity:1}.ch.cur{box-shadow:3px 0 0 #cbbfff}
+.rest{display:flex;flex-direction:column;align-items:center;opacity:0;transform:translateY(26px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
+.ready .rest{opacity:1;transform:none}
+body:not(.ready) .rest{pointer-events:none}
+.shake{animation:sh .4s}
+@keyframes sh{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+
+/* step 2: arrival (matches the dashboard empty state) */
+#s2{opacity:0;visibility:hidden;transform:translateY(10px);padding-bottom:6vh}
+.done #s1{opacity:0;transform:translateY(-10px);pointer-events:none;visibility:hidden;transition:opacity .6s,transform .6s,visibility 0s .6s}
+.done #s2{opacity:1;visibility:visible;transform:none;transition:opacity .9s .8s,transform .9s .8s,visibility 0s .8s}
+.orb{position:relative;display:block;width:72px;height:72px;border-radius:50%;margin-bottom:28px;
+background:radial-gradient(circle,#000 40%,#1b1238 74%,#0a0714);box-shadow:0 0 0 1px rgba(154,133,255,.28),0 0 58px rgba(109,79,240,.4)}
+.orb:before{content:"";position:absolute;inset:-18%;border-radius:50%;
+background:conic-gradient(transparent,rgba(171,152,255,.95),transparent 38%,rgba(109,79,240,.5),transparent 78%);
+-webkit-mask:radial-gradient(circle closest-side,transparent 76%,#000 80%,#000 88%,transparent 92%);
+mask:radial-gradient(circle closest-side,transparent 76%,#000 80%,#000 88%,transparent 92%);animation:sp 9s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+h2{font-size:30px;font-weight:500;letter-spacing:-.035em;line-height:1.2;max-width:90vw;overflow-wrap:anywhere}
+#s2 p{color:#6c6c7e;margin-top:6px}
+.bar{width:140px;height:2px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:26px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:#9a85ff;transform:scaleX(0);transform-origin:left}
+.done .bar i{animation:ld 2.4s .9s ease-in-out forwards}
+@keyframes ld{to{transform:scaleX(1)}}
+
+@media(max-width:600px){.logo{left:22px}}
+@media(prefers-reduced-motion:reduce){.orb:before{animation:none}}
+</style>
+</head>
+<body class="intro">
+<div class="bgv"></div>
+<div class="arc o"></div><div class="arc v"></div><div class="ridge"></div>
+<div class="logo">Ennoic</div>
+
+<main class="stage" id="s1">
+  <h1 id="t"></h1>
+  <div class="rest">
+  <form id="f" autocomplete="off">
+    <label class="sr" for="n">Your name</label>
+    <input id="n" maxlength="30" placeholder="Your first name">
+    <button id="go" type="submit" aria-label="Continue" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+    </button>
+  </form>
+  <p class="note">You can change this anytime in settings.</p>
+  </div>
+</main>
+
+<main class="stage" id="s2" aria-live="polite">
+  <span class="orb"></span>
+  <h2 id="hi"></h2>
+  <p>Setting up your workspace…</p>
+  <div class="bar"><i></i></div>
+  
+</main>
+
+<script>
+/* ===== WIRE-UP (Flask) =====
+   1. On submit, save the name server-side, e.g.
+      fetch('/api/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}).
+   2. Set DASHBOARD_URL to your dashboard route. When the "Setting up your workspace…" bar is full,
+      goToDashboard() loads it.
+   While DASHBOARD_URL is null (design prototype) the page simply stays on the final screen. */
+const DASHBOARD_URL=null; // e.g. '/dashboard'
+let left=false;
+function goToDashboard(){
+  if(left||!DASHBOARD_URL)return;
+  left=true;
+  location.href=DASHBOARD_URL; // <-- loads your real dashboard
+}
+const $=s=>document.querySelector(s),n=$('#n'),root=document.documentElement;
+let timer,tt;
+const H=$('#t'),TXT='Hi! What should we call you?';
+H.setAttribute('aria-label',TXT);
+H.innerHTML=[...TXT].map(c=>`<span class="ch" aria-hidden="true">${c}</span>`).join('');
+/* Types the heading character by character, then reveals the input. */
+function typeHead(){
+  clearTimeout(tt);document.body.classList.remove('ready');
+  const cs=[...H.children];cs.forEach(c=>c.className='ch');
+
+  let i=0;
+  const step=()=>{
+    if(i<cs.length){
+      if(i)cs[i-1].classList.remove('cur');
+      cs[i].classList.add('on','cur');
+      const ch=cs[i].textContent;i++;
+      tt=setTimeout(step,/[!?]/.test(ch)?280:55);
+    }else{
+      document.body.classList.add('ready');n.focus();
+      tt=setTimeout(()=>cs[cs.length-1].classList.remove('cur'),1600);
+    }
+  };
+  tt=setTimeout(step,900);
+}
+
+/* The glow shifts from orange to violet as the name is typed (fully violet after 3 characters). */
+n.addEventListener('input',()=>{
+  const v=n.value.trim();
+  root.style.setProperty('--p',Math.min(v.length/3,1));
+  $('#go').disabled=!v;
+});
+
+$('#f').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v=n.value.trim(),f=$('#f');
+  if(!v){f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');return}
+  try{sessionStorage.setItem('ennoic:name',v)}catch(_){}
+  $('#hi').textContent=`Nice to meet you, ${v}.`;
+  root.style.setProperty('--p',1);
+  document.body.classList.add('done');
+  n.blur();
+  /* Go to the dashboard once the "Setting up your workspace…" bar is full. */
+  $('.bar i').addEventListener('animationend',goToDashboard,{once:true});
+  timer=setTimeout(goToDashboard,3800); /* fallback */
+});
+
+/* Page entrance: the horizon rises into place, then the heading types. */
+requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove('intro')));
+typeHead();
+</script>
+</body>
+</html>

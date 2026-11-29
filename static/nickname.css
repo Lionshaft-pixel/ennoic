@@ -47,6 +47,9 @@ border:1px solid color-mix(in srgb,var(--vio) calc(var(--p)*100%),rgba(255,170,9
 .ch{opacity:0}.ch.on{opacity:1}.ch.cur{box-shadow:3px 0 0 #cbbfff}
 .rest{display:flex;flex-direction:column;align-items:center;opacity:0;transform:translateY(26px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
 .ready .rest{opacity:1;transform:none}
+/* Once the entrance finishes, --p is interpolated as one shared palette by JS.
+   Avoid stacking an opacity transition behind every animation frame. */
+.ready:not(.done) .arc{transition:transform 1.5s cubic-bezier(.6,0,.2,1)}
 body:not(.ready) .rest{pointer-events:none}
 .shake{animation:sh .4s}
 @keyframes sh{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
@@ -70,7 +73,6 @@ h2{font-size:30px;font-weight:500;letter-spacing:-.035em;line-height:1.2;max-wid
 @keyframes ld{to{transform:scaleX(1)}}
 
 @media(max-width:600px){.logo{left:22px}}
-@media(prefers-reduced-motion:reduce){.orb:before{animation:none}}
 
 .scenery{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 .skip{display:block;margin:18px auto 0;color:#c9bff0;font-size:13px;text-decoration:underline}
@@ -78,4 +80,8 @@ h2{font-size:30px;font-weight:500;letter-spacing:-.035em;line-height:1.2;max-wid
 body{overflow-x:hidden;overflow-y:auto;min-height:100svh}
 .stage{min-height:100svh}h1{white-space:normal}
 @media(max-height:500px){.stage{position:relative;padding:90px 20px 50px}.arc{top:65vh}}
-@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}.ch{opacity:1}}
+.motion-skip{position:absolute;z-index:4;right:36px;top:calc(32px + env(safe-area-inset-top,0px));font-size:13px;color:#c8bfdc;padding:5px 0;text-decoration:underline}
+.motion-skip[hidden]{display:none}
+.motion-reduced *,.motion-reduced *:before{animation:none!important;transition:none!important}
+.motion-reduced .ch{opacity:1}
+@media(max-width:600px){.motion-skip{right:22px}}

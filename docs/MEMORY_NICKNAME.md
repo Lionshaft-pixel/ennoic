@@ -81,6 +81,11 @@ prototype route. No active routes or tests depend on either prototype.
 - Real Chromium: new onboarding/memory checks at 1440px and 390px; signup save,
   skip, failed-save retry, returning login, settings edits, Unicode greeting,
   note add/edit/cancel/delete/reload, date resolution, and safe literal markup.
+- Motion checks sample the rendered entrance transform, progressive heading
+  characters, delayed form activation, and continuous lavender palette changes
+  on desktop and mobile, including an OS reduced-motion preference. The welcome
+  plays the full prototype sequence by default; its explicit **Skip animation**
+  control immediately reveals the form and disables motion for that visit.
 - Existing dashboard smoke: all task/cache/count/search/CRUD, sidebar hover/resize,
   conversation/title races, settings, error recovery, and 390–1440px layouts passed.
 - Existing PWA and Android Back browser checks passed without page errors.
@@ -95,3 +100,21 @@ Google identity exchange is mocked in automated tests; physical iOS/Android and
 real Google consent were not exercised. Manual date parsing covers the documented
 common phrases; complex or ambiguous expressions should use chat or an explicit
 date. Retrieval is bounded lexical prioritization, not a semantic-search index.
+
+## Try signup locally without production accounts
+
+Run `python scripts/preview_dashboard.py`, then open
+`http://127.0.0.1:5000/preview`.
+
+- **Replay nickname onboarding** opens the welcome screen using the local demo
+  account. It can be repeated immediately without deleting an account.
+- **Try full email signup** uses the real signup and verification handlers with
+  a test address such as `trial@example.com`. Open `/preview/inbox` to follow the
+  locally captured verification link, then sign in and choose a nickname.
+- These accounts exist only in `instance/dashboard-preview/preview.sqlite3`.
+  There is no production account or real email, and no need for the production
+  30-day deletion process. Use another test address for another complete signup.
+
+The local inbox and replay endpoints are registered only by the preview launcher;
+they are unavailable in the production application. Chat still uses Groq when
+configured. Inbox messages last for the current preview-server process.

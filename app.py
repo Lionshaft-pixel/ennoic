@@ -882,7 +882,6 @@ def create_checkout():
     session["razorpay_pending_subscription_id"] = checkout["subscription_id"]
     return jsonify(checkout), 200
 
-
 @app.route("/api/checkout/verify", methods=["POST"])
 @login_required
 def verify_checkout_payment():
