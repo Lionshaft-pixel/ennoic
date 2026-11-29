@@ -68,6 +68,7 @@ def main():
         ])
         account_store.create_conversation(user["id"], "errands", "Weekly groceries and errands")
         application.process_message_with_metadata = lambda *a, **k: {"reply": "Local AI transport test succeeded."}
+        application.ask_cloud_model = lambda *a, **k: json.dumps({"title": "Local Dashboard Review"})
         application.requests.sessions.Session.request = lambda *a, **k: (_ for _ in ()).throw(AssertionError("External server request blocked"))
         # QA-only comparison routes; no preview/debug route enters production.
         old_template = subprocess.check_output(["git", "show", f"{BASELINE}:templates/index.html"], cwd=ROOT).decode("utf-8")
@@ -93,12 +94,26 @@ def main():
                 browser = p.chromium.launch(headless=True, **options)
                 context = browser.new_context(viewport={"width": 1440, "height": 900})
                 page = context.new_page()
+                task_requests = []
+                page.on("request", lambda request: task_requests.append(request.url) if "/api/tasks?" in request.url and request.method == "GET" else None)
+                page.set_default_timeout(15000)
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(origin + "/login")
                 page.locator("#email").fill(user["email"])
                 page.locator("#password").fill("dashboard-local-password-2026")
                 page.get_by_role("button", name="Continue", exact=True).click()
                 expect(page.locator("#task-status")).to_contain_text("3 tasks")
+                for view, count in [("today", 3), ("upcoming", 1), ("overdue", 1), ("open", 7), ("completed", 0)]:
+                    expect(page.locator(f'[data-task-count="{view}"]')).to_have_text(str(count))
+                baseline_requests = len(task_requests)
+                filter_ms = page.evaluate("""() => {
+                  const start = performance.now();
+                  for (let i = 0; i < 4; i++) document.querySelectorAll('[data-task-view]').forEach(button => button.click());
+                  document.querySelector('[data-task-view="today"]').click();
+                  return performance.now() - start;
+                }""")
+                assert len(task_requests) == baseline_requests, task_requests
+                checks.append(f"21 local filter switches: {filter_ms:.1f}ms total, zero task requests; all five counters correct")
                 page.get_by_role("button", name="Plan the launch week", exact=True).click()
                 expect(page.locator("#conversation-title")).to_have_text("Plan the launch week")
                 expect(page.locator(".chat-task-card")).to_have_count(2)
@@ -132,7 +147,19 @@ def main():
                 page.locator("#restore-tasks").click()
                 page.locator("#toggle-sidebar").click()
                 expect(page.locator("#sidebar")).not_to_be_visible()
+                main_before = page.locator(".main").bounding_box()
+                page.locator("#toggle-sidebar").hover()
+                expect(page.locator("#app")).to_have_attribute("data-sidebar-preview", "true")
+                assert page.locator(".main").bounding_box() == main_before
+                page.locator("#composer-input").click()
+                page.mouse.move(700, 500)
+                expect(page.locator("#sidebar")).not_to_be_visible()
                 page.locator("#toggle-sidebar").click()
+                sidebar_width = page.locator("#sidebar").bounding_box()["width"]
+                page.locator("#sidebar-divider").focus()
+                page.keyboard.press("ArrowRight")
+                assert page.locator("#sidebar").bounding_box()["width"] > sidebar_width
+                checks.append("desktop hover overlay does not shift main content; mouse-leave collapse, pinning, keyboard sidebar resizing")
                 checks.append("keyboard/pointer panel resizing, collapse and restore")
                 row = page.locator('[data-conversation-id="errands"]')
                 row.hover()
@@ -177,20 +204,34 @@ def main():
                 checks.append("task/project search, subtasks, manual create/edit/complete/delete with confirmation")
                 page.locator("#open-memory").click()
                 expect(page.locator("#memory-list")).to_contain_text("deep work before noon")
+                page.locator("#memory-list .memory-actions button").first.click()
+                page.locator('.memory-editor textarea[name="object"]').fill("Prefer violet, short replies, and deep work before noon.")
+                page.locator(".memory-editor").get_by_role("button", name="Save changes", exact=True).click()
+                expect(page.locator("#memory-status")).to_have_text("Memory saved.")
+                expect(page.locator("#memory-list")).to_contain_text("Prefer violet")
                 page.keyboard.press("Escape")
+                page.locator("#open-memory").click()
+                expect(page.locator("#memory-list")).to_contain_text("Prefer violet")
+                page.locator("#memory-list .memory-delete").click()
+                page.locator("#ennoic-confirmation").get_by_role("button", name="Delete", exact=True).click()
+                expect(page.locator("#memory-list li")).to_have_count(0)
+                page.locator("#close-memory").click()
+                checks.append("memory edit/save/reopen persistence and direct deletion")
                 page.locator("#new-chat").click()
                 expect(page.locator("#sidebar")).to_be_visible()
                 page.locator("#composer-input").fill("Hello dashboard")
                 page.locator("#send").click()
                 expect(page.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
+                expect(page.locator("#conversation-title")).to_have_text("Local Dashboard Review")
                 page.reload()
                 expect(page.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
                 checks.append("memory endpoint/modal, new chat, real chat handler and reload persistence (stubbed AI transport)")
                 # Server error states through existing frontend handlers.
                 page.route("**/api/tasks?*", lambda route: route.fulfill(status=503, json={"error": "QA task service unavailable"}))
-                page.locator('[data-task-view="today"]').click()
+                page.reload()
                 expect(page.locator("#task-status")).to_contain_text("QA task service unavailable")
                 page.unroute("**/api/tasks?*")
+                page.locator("#task-status").get_by_role("button", name="Retry", exact=True).click()
                 page.locator('[data-task-view="upcoming"]').click()
                 expect(page.locator(".task-title", has_text="Draft launch")).to_be_visible()
                 checks.append("task error state and recovery")
@@ -226,7 +267,7 @@ def main():
                 with delayed.expect_response(lambda response: response.url.endswith("/api/conversations") and response.request.method == "GET") as response:
                     held_history[0].fulfill(json={"conversations": [], "has_more": False, "history_limit": 10})
                 response.value.finished()
-                expect(delayed.locator("#conversation-title")).to_have_text("Slow history regression check")
+                expect(delayed.locator("#conversation-title")).to_have_text("Local Dashboard Review")
                 expect(delayed.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
                 delayed.close()
                 checks.append("late startup history preserves a newly submitted conversation and reply")

@@ -67,6 +67,7 @@ class QuietHandler(WSGIRequestHandler):
 
 
 def main():
+    expect.set_options(timeout=15000)
     dotenv.load_dotenv = lambda *args, **kwargs: False
     for key in list(os.environ):
         if key.startswith(("ENNOIC_", "GOOGLE_", "GROQ_", "PADDLE_", "RAZORPAY_", "SMTP_", "RESEND_")) or key in {"DATABASE_URL", "DISCORD_WEBHOOK_URL"}:
@@ -121,6 +122,9 @@ def main():
             with sync_playwright() as playwright:
                 edge = Path("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")
                 launch_options = {"executable_path": str(edge)} if edge.exists() else {}
+                # Bound renderer processes on small Windows development machines;
+                # this does not disable PWA, storage or security features.
+                launch_options["args"] = ["--renderer-process-limit=2"]
                 # Installation eligibility is disabled in incognito contexts.
                 context = playwright.chromium.launch_persistent_context(
                     str(Path(directory) / "browser-profile"),
@@ -163,8 +167,8 @@ def main():
                 page.locator("#email").fill(user["email"])
                 page.locator("#password").fill("local-smoke-password-2026")
                 page.get_by_role("button", name="Continue", exact=True).click()
-                page.wait_for_load_state("load")
                 expect(page.locator("#app")).to_be_visible()
+                page.wait_for_load_state("load")
                 expect(page.locator("#task-status")).to_contain_text("0 tasks")
                 check_metadata(page)
                 results["login"] = "passed through existing sign-in form"
@@ -333,6 +337,7 @@ def main():
                     (toggle if toggle.is_visible() else app_page.locator("#toggle-sidebar")).click()
                 app_page.locator(".history-item").filter(has_text="Hello from the PWA test").click()
                 expect(app_page.locator("#messages")).to_contain_text("Local AI transport test succeeded.")
+                app_page.wait_for_load_state("load")
                 results["installed_email_auth"] = "passed welcome, email reveal, existing login, direct /app dashboard; browser / unchanged"
                 results["local_dashboard_timing"] = navigation_timing(app_page)
                 # Hold a real navigation request to observe immediate feedback

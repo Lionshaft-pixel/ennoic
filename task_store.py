@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from difflib import SequenceMatcher
 
 import database as database_layer
+from calendar_context import today as calendar_today
 from discord_notifications import notify_discord
 
 
@@ -507,7 +508,7 @@ def get_task(task_id, *, user_id=None):
 
 
 def list_tasks(*, view="all", status=None, project=None, search=None, user_id=None):
-    today = date.today().isoformat()
+    today = calendar_today().isoformat()
     conditions = ["user_id IS ?"]
     parameters = [user_id]
     if view == "today":

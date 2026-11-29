@@ -86,13 +86,7 @@ def normalize_conversation_history(history, current_message):
 
 
 def current_memory_context(history, memories):
-    """Give chat a server-read memory snapshot after a confirmed memory action."""
-    has_memory_action = any(
-        item["role"] == "assistant" and item["content"].strip() in MEMORY_ACTION_CONFIRMATIONS
-        for item in history
-    )
-    if not has_memory_action:
-        return None
+    """Always use current saved records, including direct edits/deletions in the UI."""
 
     records = [
         {field: memory.get(field, "") for field in ("person", "object", "time")}
@@ -207,6 +201,10 @@ def process_message_with_metadata(message, history=None, conversation_id=None, *
             mark_trace("memory_classifier.invalid_json")
             raise ValueError("The message could not be classified.")
 
+    if (not isinstance(ai_data, dict)
+            or not all(isinstance(ai_data.get(field), str) for field in ("action", "intent", "person", "object", "time"))
+            or ai_data["action"] not in {"chat", "remember", "ask", "forget"}):
+        raise ValueError("The memory request could not be interpreted.")
     mode = ai_data["action"]
     time = ai_data["time"]
     person = ai_data["person"]

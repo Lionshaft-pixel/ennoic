@@ -1,7 +1,7 @@
 import json
 import re
 import uuid
-from datetime import date
+from calendar_context import today as calendar_today
 
 from models import ask_cloud_model
 import task_store
@@ -156,7 +156,7 @@ def _classify(message, history, user_id):
         for task in tasks
     ]
     prompt = (
-        f"Today's date: {date.today().isoformat()}\n"
+        f"Today's date: {calendar_today().isoformat()}\n"
         f"Existing tasks (JSON): {json.dumps(task_context, ensure_ascii=False)}"
     )
     response = ask_cloud_model(

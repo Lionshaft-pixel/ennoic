@@ -43,7 +43,6 @@ let panelSizes = loadPanelSizes();
 let loading = false;
 let taskView = "today";
 let editingTaskId = null;
-let taskSearchTimer = null;
 const mobile = window.matchMedia("(max-width: 940px)");
 const stackedPanels = window.matchMedia("(max-width: 940px)");
 const t = (key, values) => EnnoicI18n.translate(language, key, values);
@@ -142,10 +141,79 @@ function setSidebar(open) {
 function updateResponsiveControls() {
   [els.mobileToggle, els.mobileViewSwitch, els.sidebarClose, els.mobileSettings]
     .forEach((control) => { control.hidden = !mobile.matches; });
+  $("sidebar-divider").hidden = mobile.matches;
 }
 const sidebarIsOpen = () => els.app.dataset.sidebar === "open";
 
-els.toggle.addEventListener("click", () => setSidebar(!sidebarIsOpen()));
+let sidebarPinned = !mobile.matches;
+let sidebarHoverTimer = null;
+const desktopHover = window.matchMedia("(min-width: 941px) and (hover: hover) and (pointer: fine)");
+function previewSidebar() {
+  clearTimeout(sidebarHoverTimer);
+  if (!desktopHover.matches || sidebarPinned) return;
+  setSidebar(true);
+  els.app.dataset.sidebarPreview = "true";
+}
+function leaveSidebarPreview() {
+  clearTimeout(sidebarHoverTimer);
+  sidebarHoverTimer = setTimeout(() => {
+    if (els.app.dataset.sidebarPreview !== "true" || els.sidebar.matches(":focus-within")) return;
+    els.app.dataset.sidebarPreview = "false";
+    setSidebar(false);
+  }, 280);
+}
+[els.toggle, els.sidebar, $("sidebar-hover-zone")].forEach(target => {
+  target.addEventListener("pointerenter", previewSidebar);
+  target.addEventListener("pointerleave", leaveSidebarPreview);
+});
+els.sidebar.addEventListener("focusout", leaveSidebarPreview);
+els.toggle.addEventListener("blur", leaveSidebarPreview);
+desktopHover.addEventListener("change", () => {
+  if (els.app.dataset.sidebarPreview === "true") {
+    els.app.dataset.sidebarPreview = "false";
+    setSidebar(false);
+  }
+});
+els.toggle.addEventListener("click", () => {
+  sidebarPinned = els.app.dataset.sidebarPreview === "true" || !sidebarIsOpen();
+  els.app.dataset.sidebarPreview = "false";
+  setSidebar(sidebarPinned);
+});
+const sidebarDivider = $("sidebar-divider");
+function resizeSidebar(width, persist = false) {
+  const maximum = Math.min(360, Math.max(220, window.innerWidth - 646));
+  const size = Math.min(maximum, Math.max(220, Math.round(width)));
+  els.app.style.setProperty("--conversation-sidebar-width", `${size}px`);
+  sidebarDivider.setAttribute("aria-valuenow", String(size));
+  sidebarDivider.setAttribute("aria-valuemax", String(maximum));
+  if (persist) { try { localStorage.setItem("ennoic-mind:sidebar-width", String(size)); } catch { /* optional */ } }
+}
+try {
+  const width = Number(localStorage.getItem("ennoic-mind:sidebar-width"));
+  if (width >= 220 && width <= 360) resizeSidebar(width);
+} catch { /* optional */ }
+let sidebarResize = null;
+sidebarDivider.addEventListener("pointerdown", event => {
+  sidebarResize = { x: event.clientX, width: els.sidebar.getBoundingClientRect().width };
+  sidebarDivider.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+sidebarDivider.addEventListener("pointermove", event => {
+  if (sidebarResize) resizeSidebar(sidebarResize.width + event.clientX - sidebarResize.x);
+});
+sidebarDivider.addEventListener("pointerup", () => {
+  if (sidebarResize) resizeSidebar(els.sidebar.getBoundingClientRect().width, true);
+  sidebarResize = null;
+});
+sidebarDivider.addEventListener("pointercancel", () => { sidebarResize = null; });
+window.addEventListener("resize", () => {
+  if (!mobile.matches && els.app.style.getPropertyValue("--conversation-sidebar-width")) resizeSidebar(parseFloat(els.app.style.getPropertyValue("--conversation-sidebar-width")));
+});
+sidebarDivider.addEventListener("keydown", event => {
+  const size = els.sidebar.getBoundingClientRect().width;
+  const width = { ArrowLeft: size - 12, ArrowRight: size + 12, Home: 220, End: 360 }[event.key];
+  if (width !== undefined) { event.preventDefault(); resizeSidebar(width, true); }
+});
 els.mobileToggle.addEventListener("click", () => {
   const opening = !sidebarIsOpen();
   setSidebar(opening);
@@ -160,6 +228,8 @@ els.sidebarBackdrop.addEventListener("click", () => {
   els.mobileToggle.focus();
 });
 mobile.addEventListener("change", () => {
+  sidebarPinned = false;
+  els.app.dataset.sidebarPreview = "false";
   updateResponsiveControls();
   setSidebar(false);
 });
@@ -168,6 +238,8 @@ document.addEventListener("keydown", (e) => {
     && !document.querySelector("dialog[open]")
     && !els.list.querySelector(".conversation-menu:not([hidden]), .conversation-rename input")) {
     e.preventDefault();
+    sidebarPinned = false;
+    els.app.dataset.sidebarPreview = "false";
     setSidebar(false);
     (mobile.matches ? els.mobileToggle : els.toggle).focus();
     return;
@@ -408,7 +480,19 @@ function createConversationMenu(conversation) {
   return wrapper;
 }
 
+const historyTitleObserver = typeof ResizeObserver === "function" ? new ResizeObserver(entries => {
+  entries.forEach(({ target }) => target.classList.toggle("is-overflowing", target.scrollWidth > target.clientWidth + 1));
+}) : null;
+function updateHistoryTitleFades() {
+  els.list.querySelectorAll(".history-item-title").forEach(title => {
+    title.classList.toggle("is-overflowing", title.scrollWidth > title.clientWidth + 1);
+    historyTitleObserver?.observe(title);
+  });
+}
+window.addEventListener("resize", updateHistoryTitleFades);
+document.fonts?.ready.then(updateHistoryTitleFades);
 function renderHistory() {
+  historyTitleObserver?.disconnect();
   $("conversation-title").textContent = activeConversation()?.title || t("newConversation");
   const query = els.search.value.trim().toLowerCase();
   const shown = conversations
@@ -424,6 +508,7 @@ function renderHistory() {
     const title = document.createElement("span");
     title.className = "history-item-title";
     title.textContent = c.title;
+    btn.title = c.title;
     btn.append(title);
     if (c.id === activeId) btn.setAttribute("aria-current", "true");
     btn.addEventListener("click", () => {
@@ -455,6 +540,7 @@ function renderHistory() {
   }));
   els.listEmpty.textContent = query ? t("noMatches") : t("conversationsEmpty");
   els.listEmpty.hidden = shown.length > 0;
+  updateHistoryTitleFades();
 }
 
 function renameConversation(id) {
@@ -490,6 +576,7 @@ function renameConversation(id) {
       return;
     }
     const oldTitle = conversation.title;
+    conversation.titleManuallySet = true;
     conversation.title = title;
     try {
       await requestJSON(`/api/conversations/${encodeURIComponent(id)}`, {
@@ -642,7 +729,7 @@ function resolveDuplicate(conversation, confirmation, choice, candidateId = null
     confirmation.resolved = true;
     saveConversations();
     if (conversation.id === activeId) renderThread();
-    return loadTasks();
+    return loadTasks(true);
   }).catch((err) => {
     const status = card?.querySelector(".confirmation-error");
     if (status) {
@@ -772,6 +859,7 @@ function duplicateConfirmationEl(conversation, confirmation) {
 /* ---------- Tasks ---------- */
 async function requestJSON(url, options = {}, csrfRetried = false) {
   const headers = new Headers(options.headers || {});
+  try { headers.set("X-Ennoic-Timezone", Intl.DateTimeFormat().resolvedOptions().timeZone); } catch { /* UTC backend fallback */ }
   if (options.method && options.method.toUpperCase() !== "GET") {
     headers.set("X-CSRFToken", document.querySelector('meta[name="csrf-token"]').content);
   }
@@ -812,6 +900,12 @@ async function requestJSON(url, options = {}, csrfRetried = false) {
 function setTaskStatus(message, isError = false) {
   els.taskStatus.textContent = message;
   els.taskStatus.classList.toggle("error", isError);
+  if (isError) {
+    const retry = document.createElement("button");
+    retry.type = "button"; retry.className = "subscription-retry"; retry.textContent = t("dashboardRetry");
+    retry.addEventListener("click", () => { void loadTasks(true); });
+    els.taskStatus.append(document.createTextNode(" "), retry);
+  }
 }
 
 function taskChip(text, className = "") {
@@ -898,25 +992,58 @@ function renderTaskList(tasks) {
   }
 }
 
-async function loadTasks() {
-  setTaskStatus(t("loadingTasks"));
-  const params = new URLSearchParams({ view: taskView });
-  const search = els.taskSearch.value.trim();
-  if (search) params.set("search", search);
+const taskState = EnnoicTaskState.create({
+  fetchTasks: async () => (await requestJSON(`${TASKS_URL}?view=all`)).tasks,
+  onChange: renderCachedTasks,
+});
+let taskLoadError = "";
+function renderCachedTasks() {
+  if (!taskState.loaded) return;
+  const query = els.taskSearch.value;
+  const shown = taskState.select(taskView, query);
+  renderTaskList(shown);
+  const counts = taskState.counts(query);
+  els.taskFilters.querySelectorAll("[data-task-count]").forEach(counter => {
+    counter.textContent = counts[counter.dataset.taskCount];
+    const button = counter.closest("button");
+    button.setAttribute("aria-label", `${button.querySelector("[data-i18n]").textContent} ${counter.textContent}`);
+  });
+  setTaskStatus(taskLoadError || t("taskCount", { count: shown.length }), Boolean(taskLoadError));
+}
+async function loadTasks(force = false) {
+  if (!taskState.loaded) setTaskStatus(t("loadingTasks"));
+  else renderCachedTasks();
   try {
-    const data = await requestJSON(`${TASKS_URL}?${params}`);
-    renderTaskList(data.tasks);
-    const count = data.tasks.length;
-    setTaskStatus(t("taskCount", { count }));
+    await taskState.refresh(force === true);
+    taskLoadError = "";
+    renderCachedTasks();
   } catch (err) {
-    els.taskList.replaceChildren();
-    const item = document.createElement("li");
-    item.className = "task-empty";
-    item.textContent = t("tasksCouldNotLoad");
-    els.taskList.append(item);
-    setTaskStatus(err.message, true);
+    taskLoadError = err.message;
+    if (taskState.loaded) renderCachedTasks();
+    else {
+      els.taskList.replaceChildren();
+      const item = document.createElement("li");
+      item.className = "task-empty";
+      item.textContent = t("tasksCouldNotLoad");
+      els.taskList.append(item);
+      setTaskStatus(err.message, true);
+    }
   }
 }
+// Do not retain account task data in browser storage. Revalidate on return and
+// once a minute while visible; calendar rollover also re-renders immediately.
+window.setInterval(() => { if (!document.hidden) void loadTasks(); }, 60000);
+window.addEventListener("focus", () => { void loadTasks(); });
+window.addEventListener("pageshow", () => { void loadTasks(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { renderCachedTasks(); void loadTasks(); }
+});
+function scheduleTaskMidnight() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  window.setTimeout(() => { renderCachedTasks(); void loadTasks(); scheduleTaskMidnight(); }, next - now + 100);
+}
+scheduleTaskMidnight();
 
 async function changeTaskStatus(task) {
   const status = task.status === "completed" ? "open" : "completed";
@@ -926,10 +1053,10 @@ async function changeTaskStatus(task) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
-    await loadTasks();
+    await loadTasks(true);
   } catch (err) {
+    await loadTasks(true);
     setTaskStatus(err.message, true);
-    await loadTasks();
   }
 }
 
@@ -941,7 +1068,7 @@ async function deleteTask(task) {
   })) return;
   try {
     await requestJSON(`${TASKS_URL}/${encodeURIComponent(task.id)}`, { method: "DELETE" });
-    await loadTasks();
+    await loadTasks(true);
   } catch (err) {
     setTaskStatus(err.message, true);
   }
@@ -989,7 +1116,7 @@ async function saveTask(event) {
       },
     );
     els.taskEditor.close();
-    await loadTasks();
+    await loadTasks(true);
   } catch (err) {
     els.taskFormError.textContent = err.message;
     els.taskFormError.hidden = false;
@@ -1005,12 +1132,9 @@ els.taskFilters.addEventListener("click", (event) => {
   els.taskFilters.querySelectorAll("[data-task-view]").forEach((item) => {
     item.setAttribute("aria-pressed", String(item === button));
   });
-  loadTasks();
+  renderCachedTasks();
 });
-els.taskSearch.addEventListener("input", () => {
-  window.clearTimeout(taskSearchTimer);
-  taskSearchTimer = window.setTimeout(loadTasks, 180);
-});
+els.taskSearch.addEventListener("input", renderCachedTasks);
 els.createTask.addEventListener("click", () => openTaskEditor());
 els.cancelTask.addEventListener("click", () => els.taskEditor.close());
 els.taskEditorForm.addEventListener("submit", saveTask);
@@ -1134,6 +1258,7 @@ function errorEl(convo, err) {
   const limitMessage = limitMessages[err.code];
   const detail = err instanceof TypeError ? t("cannotReachServer") : err.message;
   p.textContent = limitMessage || t("responseError", { detail });
+  if (typeof err.reference === "string") p.textContent += ` (${t("errorReference")}: ${err.reference})`;
   div.append(p);
   if (limitMessage) {
     const latestUser = [...convo.messages].reverse().find((message) => message.role === "user");
@@ -1163,7 +1288,7 @@ function errorEl(convo, err) {
 async function submitThought(text) {
   let convo = activeConversation();
   if (!convo) {
-    const title = text.length > 40 ? text.slice(0, 40).trim() + "…" : text;
+    const title = text.split(/\s+/).slice(0, 8).join(" ").slice(0, 80);
     convo = {
       id: `draft-${crypto.randomUUID()}`,
       title,
@@ -1207,9 +1332,10 @@ async function getReply(convo) {
     });
     saveConversations();
     if (convo.id === activeId) renderThread();
+    if (result.title_token) void generateTitle(convo, result.title_token);
     // Render the answer immediately; refreshing the task sidebar is independent
     // and shouldn't keep the user waiting after the chat API has replied.
-    void loadTasks();
+    void loadTasks(true);
   } catch (err) {
     pending.replaceWith(errorEl(convo, err));
   } finally {
@@ -1244,7 +1370,20 @@ async function requestReply(convo) {
     truncated: data.truncated === true,
     task_confirmations: Array.isArray(data.task_confirmations) ? data.task_confirmations : [],
     resolved_proposal_id: data.resolved_proposal_id,
+    title_token: data.title_token,
   };
+}
+
+async function generateTitle(conversation, token) {
+  const fallback = conversation.title;
+  try {
+    const result = await requestJSON(`/api/conversations/${encodeURIComponent(conversation.id)}/title`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
+    });
+    if (result.generated && typeof result.title === "string" && conversation.title === fallback && !conversation.titleManuallySet) {
+      conversation.title = result.title; saveConversations(); renderHistory();
+    }
+  } catch { /* A title is optional; the original subject remains usable. */ }
 }
 
 function setLoading(value) {
@@ -1301,28 +1440,85 @@ function startNewChat() {
 els.newChat.addEventListener("click", startNewChat);
 els.search.addEventListener("input", renderHistory);
 els.openSettings.addEventListener("click", openSettings);
-// The prototype's memory view reads the existing account-scoped endpoint.
-// Memory changes continue through the established AI chat controls.
+// All memory values stay in the existing person/object/time fields. Editing
+// the details field is free text, so no LLM reinterpretation can lose a change.
+let memoryRows = [];
+function renderMemories() {
+  $("memory-list").replaceChildren(...memoryRows.map(memory => {
+    const item = document.createElement("li");
+    item.dataset.memoryId = memory.id;
+    const copy = document.createElement("p");
+    copy.className = "memory-copy";
+    copy.textContent = [memory.person, memory.object, memory.time].filter(Boolean).join(" · ");
+    const actions = document.createElement("div");
+    actions.className = "memory-actions";
+    const edit = document.createElement("button");
+    edit.type = "button"; edit.className = "btn"; edit.textContent = t("editTaskAction");
+    edit.setAttribute("aria-label", `${t("editTaskAction")} ${copy.textContent}`);
+    edit.addEventListener("click", () => editMemory(item, memory));
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.className = "btn memory-delete"; remove.textContent = t("delete");
+    remove.setAttribute("aria-label", `${t("delete")} ${copy.textContent}`);
+    remove.addEventListener("click", async () => {
+      if (!await window.EnnoicConfirmation.confirm({ title: t("delete"), message: t("memoryDeleteConfirm"),
+        confirmLabel: t("delete"), cancelLabel: t("cancel"), danger: true })) return;
+      remove.disabled = true;
+      try {
+        await requestJSON(`/api/account/memories/${encodeURIComponent(memory.id)}`, { method: "DELETE" });
+        memoryRows = memoryRows.filter(row => row.id !== memory.id);
+        renderMemories(); $("memory-status").textContent = t("memoryDeleted");
+        $("close-memory").focus();
+      } catch (error) { $("memory-status").textContent = error.message; remove.disabled = false; }
+    });
+    actions.append(edit, remove); item.append(copy, actions); return item;
+  }));
+}
+function editMemory(item, memory) {
+  const form = document.createElement("form");
+  form.className = "memory-editor";
+  for (const [field, key] of [["person", "memoryPerson"], ["object", "memoryDetails"], ["time", "memoryTime"]]) {
+    const label = document.createElement("label"); label.textContent = t(key);
+    const input = document.createElement(field === "object" ? "textarea" : "input");
+    input.name = field; input.value = memory[field]; input.maxLength = 5000;
+    input.id = `memory-${field}-${memory.id}`; label.htmlFor = input.id;
+    form.append(label, input);
+  }
+  const actions = document.createElement("div"); actions.className = "memory-actions";
+  const save = document.createElement("button"); save.type = "submit"; save.className = "btn primary"; save.textContent = t("saveChanges");
+  const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "btn"; cancel.textContent = t("cancel");
+  cancel.addEventListener("click", () => { renderMemories(); $("memory-list").querySelector(`[data-memory-id="${CSS.escape(memory.id)}"] button`)?.focus(); });
+  const error = document.createElement("p"); error.className = "form-error"; error.setAttribute("role", "alert");
+  actions.append(save, cancel); form.append(actions, error);
+  form.addEventListener("submit", async event => {
+    event.preventDefault(); save.disabled = true; cancel.disabled = true; error.textContent = "";
+    try {
+      const result = await requestJSON(`/api/account/memories/${encodeURIComponent(memory.id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      memoryRows = memoryRows.map(row => row.id === memory.id ? result.memory : row);
+      renderMemories(); $("memory-status").textContent = t("memorySaved");
+      $("memory-list").querySelector(`[data-memory-id="${CSS.escape(memory.id)}"] button`)?.focus();
+    } catch (failure) { error.textContent = failure.message; save.disabled = false; cancel.disabled = false; }
+  });
+  item.replaceChildren(form); form.querySelector("textarea").focus();
+}
 async function loadMemory() {
   $("memory-status").textContent = t("dashboardMemoryLoading");
-  $("memory-list").replaceChildren();
-  $("retry-memory").hidden = true;
+  $("memory-list").replaceChildren(); $("retry-memory").hidden = true;
   try {
     const { memories } = await requestJSON("/api/account/memories");
-    $("memory-list").replaceChildren(...memories.map((memory) => {
-      const item = document.createElement("li");
-      item.textContent = [memory.person, memory.object, memory.time].filter(Boolean).join(" · ");
-      return item;
-    }));
+    memoryRows = memories; renderMemories();
     $("memory-status").textContent = memories.length ? "" : t("dashboardMemoryEmpty");
   } catch (error) {
-    $("memory-status").textContent = error.message;
-    $("retry-memory").hidden = false;
+    $("memory-status").textContent = error.message; $("retry-memory").hidden = false;
   }
 }
+let resumeMemoryAndroidBack = null;
+$("memory-dialog").addEventListener("close", () => { resumeMemoryAndroidBack?.(); resumeMemoryAndroidBack = null; });
 $("open-memory").addEventListener("click", () => {
-  $("memory-dialog").showModal();
-  void loadMemory();
+  resumeMemoryAndroidBack = window.EnnoicAndroidBack?.suspendDialog();
+  $("memory-dialog").showModal(); void loadMemory();
 });
 $("retry-memory").addEventListener("click", loadMemory);
 $("close-memory").addEventListener("click", () => $("memory-dialog").close());

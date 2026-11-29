@@ -1,7 +1,38 @@
 import requests
 import os
 import time
+import json
+import re
 from latency_trace import mark_trace
+
+
+class ProviderError(requests.HTTPError):
+    """Only allow-listed provider diagnostics; never retain response bodies."""
+    def __init__(self, *, status=None, category="provider_error", code="unknown", purpose="unspecified", provider_request_id=None):
+        super().__init__("The AI provider could not complete the request.")
+        self.status = status
+        self.category = category
+        self.code = code
+        self.purpose = purpose
+        self.provider_request_id = provider_request_id
+
+
+def provider_error(response, purpose):
+    try:
+        code = response.json().get("error", {}).get("code")
+    except (ValueError, AttributeError, TypeError):
+        code = None
+    allowed = {"tool_use_failed", "json_validate_failed", "rate_limit_exceeded", "invalid_api_key", "model_not_found", "context_length_exceeded", "invalid_request_error"}
+    code = code if isinstance(code, str) and code in allowed else "unknown"
+    status = response.status_code
+    category = ("tool_generation_invalid" if code == "tool_use_failed" else
+                "json_generation_invalid" if code == "json_validate_failed" else
+                "rate_limit" if status == 429 else "authentication" if status in (401, 403) else
+                "provider_server" if status >= 500 else "bad_request")
+    request_id = response.headers.get("x-request-id")
+    if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", request_id):
+        request_id = None
+    return ProviderError(status=status, category=category, code=code, purpose=purpose, provider_request_id=request_id)
 
 ASSISTANT_SYSTEM_PROMPT = """You are Ennoic Mind, a helpful assistant. Keep normal conversation natural.
 
@@ -43,6 +74,7 @@ def ask_cloud_model(
     max_completion_tokens=None,
     include_metadata=False,
     purpose="unspecified",
+    json_output=False,
 ):
     """Call Groq and optionally return the completion finish reason."""
     api_key = os.environ.get("GROQ_API_KEY")
@@ -74,6 +106,13 @@ def ask_cloud_model(
     }
     if max_completion_tokens is not None:
         payload["max_completion_tokens"] = max_completion_tokens
+    structured = json_output or purpose in {"task_classifier", "memory_classifier"}
+    if structured:
+        # Constrain decoding instead of hoping prompt-only JSON instructions hold.
+        # No tools are offered: classifiers describe actions, the app executes them.
+        payload["response_format"] = {"type": "json_object"}
+        if purpose in {"task_classifier", "memory_classifier"}:
+            payload["messages"].insert(0, {"role": "system", "content": "Return one JSON object only. Classify intent without calling tools. The application, not this completion, executes task and memory actions."})
 
     started_at = time.perf_counter()
     status_code = "no_response"
@@ -86,10 +125,15 @@ def ask_cloud_model(
                 "Content-Type": "application/json"
             },
             json=payload,
-            timeout=90,
+            timeout=12 if purpose == "conversation_title" else 90,
         )
         status_code = response.status_code
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise provider_error(response, purpose)
+    except requests.Timeout:
+        raise ProviderError(category="timeout", purpose=purpose) from None
+    except requests.ConnectionError:
+        raise ProviderError(category="connection", purpose=purpose) from None
     finally:
         mark_trace(
             "groq.request.complete",
@@ -107,6 +151,14 @@ def ask_cloud_model(
 
     if not isinstance(content, str):
         raise RuntimeError("Groq returned an invalid response.")
+    if structured:
+        try:
+            if choice.get("finish_reason") == "length":
+                raise ValueError("truncated")
+            if not isinstance(json.loads(content), dict):
+                raise ValueError("not an object")
+        except (ValueError, TypeError):
+            raise ProviderError(status=status_code, category="invalid_json", purpose=purpose) from None
     if not include_metadata:
         return content
     return {"content": content, "finish_reason": choice.get("finish_reason")}

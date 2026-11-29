@@ -86,6 +86,12 @@ def _format_message(event, details=None):
             f"Error: {_safe_value(details.get('error_type'))}",
             f"Location: {_safe_value(details.get('location'))}",
         ))
+        status = details.get("provider_status")
+        if type(status) is int and 100 <= status <= 599:
+            lines.append(f"Provider HTTP status: {status}")
+        for key in ("provider_category", "provider_code"):
+            if details.get(key):
+                lines.append(f"{key}: {_safe_value(details[key])}")
     elif event == "chat_response":
         lines.extend((
             f"User: {_bounded_content(details.get('email'), 254)}",

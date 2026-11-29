@@ -686,13 +686,14 @@ def verify_email(user_id):
 
 def create_conversation(user_id, conversation_id, title, messages=None):
     messages = messages if isinstance(messages, list) else []
+    now = _now()
     with connection() as db:
         db.execute(
             """
             INSERT INTO conversations (id, user_id, title, pinned, messages_json, created_at, updated_at)
             VALUES (?, ?, ?, 0, ?, ?, ?)
             """,
-            (conversation_id, user_id, title, json.dumps(messages, ensure_ascii=False), _now(), _now()),
+            (conversation_id, user_id, title, json.dumps(messages, ensure_ascii=False), now, now),
         )
     return get_conversation(user_id, conversation_id)
 
@@ -770,6 +771,8 @@ def update_conversation(user_id, conversation_id, *, title=None, pinned=None, me
     changes.append("updated_at = ?")
     parameters.extend((_now(), conversation_id, user_id))
     with connection() as db:
+        if title is not None:
+            _begin_user_write(db, user_id)
         cursor = db.execute(
             f"UPDATE conversations SET {', '.join(changes)} WHERE id = ? AND user_id = ?",
             parameters,
@@ -812,18 +815,22 @@ def delete_all_conversations(user_id):
 
 
 def append_conversation_turn(user_id, conversation_id, user_message, history, assistant_message):
-    conversation = get_conversation(user_id, conversation_id)
-    if conversation is None:
-        return None
-    messages = conversation["messages"]
-    if not messages or messages[-1].get("role") != "user" or messages[-1].get("text") != user_message:
-        messages.append({"role": "user", "text": user_message})
-    messages.append(assistant_message)
-    return update_conversation(
-        user_id,
-        conversation_id,
-        messages=messages,
-    )
+    with connection() as db:
+        _begin_user_write(db, user_id)
+        row = db.execute("SELECT * FROM conversations WHERE id = ? AND user_id = ?", (conversation_id, user_id)).fetchone()
+        if row is None:
+            return None
+        conversation = _conversation_from_row(row)
+        messages = conversation["messages"]
+        eligible = not messages and conversation["created_at"] == conversation["updated_at"]
+        if not messages or messages[-1].get("role") != "user" or messages[-1].get("text") != user_message:
+            messages.append({"role": "user", "text": user_message})
+        messages.append(assistant_message)
+        db.execute("UPDATE conversations SET messages_json = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                   (json.dumps(messages, ensure_ascii=False), _now(), conversation_id, user_id))
+        result = _conversation_from_row(db.execute("SELECT * FROM conversations WHERE id = ? AND user_id = ?", (conversation_id, user_id)).fetchone())
+        result["_title_eligible"] = eligible
+        return result
 
 
 def import_conversations(user_id, conversations):
@@ -872,6 +879,57 @@ def list_memories(user_id):
 def count_memories(user_id):
     with connection() as db:
         return db.execute("SELECT COUNT(*) AS count FROM memories WHERE user_id = ?", (user_id,)).fetchone()["count"]
+
+
+def update_memory(user_id, memory_id, changes):
+    if not isinstance(changes, dict) or not changes or set(changes) - {"person", "object", "time"}:
+        raise ValueError("Only person, memory details, and time can be edited.")
+    values = {}
+    for field, value in changes.items():
+        if not isinstance(value, str) or len(value) > 5000:
+            raise ValueError("Memory fields must be text of at most 5,000 characters.")
+        values[field] = value.strip()
+    try:
+        with connection() as db:
+            _begin_user_write(db, user_id)
+            row = db.execute("SELECT * FROM memories WHERE id = ? AND user_id = ?", (memory_id, user_id)).fetchone()
+            if row is None:
+                return None
+            combined = {**dict(row), **values}
+            if not any(combined[field] for field in ("person", "object", "time")):
+                raise ValueError("A memory cannot be empty.")
+            assignments = ", ".join(f"{field} = ?" for field in values)
+            db.execute(f"UPDATE memories SET {assignments}, updated_at = ? WHERE id = ? AND user_id = ?",
+                       (*values.values(), _now(), memory_id, user_id))
+            return {field: combined[field] for field in ("id", "person", "object", "time")}
+    except database_layer.INTEGRITY_ERRORS as exc:
+        raise ValueError("A memory with this person and topic already exists.") from exc
+
+
+def delete_memory(user_id, memory_id):
+    with connection() as db:
+        cursor = db.execute("DELETE FROM memories WHERE id = ? AND user_id = ?", (memory_id, user_id))
+    return cursor.rowcount == 1
+
+
+def claim_conversation_title(user_id, conversation_id, expected_title, expected_updated_at):
+    """CAS makes one title attempt per signed first-turn token, without a migration."""
+    version = _now()
+    with connection() as db:
+        cursor = db.execute(
+            "UPDATE conversations SET updated_at = ? WHERE id = ? AND user_id = ? AND title = ? AND updated_at = ?",
+            (version, conversation_id, user_id, expected_title, expected_updated_at),
+        )
+    return version if cursor.rowcount == 1 else None
+
+
+def finish_conversation_title(user_id, conversation_id, expected_title, claimed_at, title):
+    with connection() as db:
+        cursor = db.execute(
+            "UPDATE conversations SET title = ?, updated_at = ? WHERE id = ? AND user_id = ? AND title = ? AND updated_at = ?",
+            (title, _now(), conversation_id, user_id, expected_title, claimed_at),
+        )
+    return cursor.rowcount == 1
 
 
 def remember(user_id, person, object_name, time_value, *, max_memories=None):
