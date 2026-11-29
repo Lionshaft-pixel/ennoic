@@ -46,7 +46,7 @@
         </button>
         <p class="settings-no-matches" id="settings-no-matches" hidden data-i18n="settingsNoMatches">No settings match your search.</p>
       </nav>
-      <div class="sidebar-account"><span class="sidebar-avatar" aria-hidden="true">{{ user.email[0]|upper }}</span><span class="sidebar-email" title="{{ user.email }}">{{ user.email }}</span></div>
+      <div class="sidebar-account"><span class="sidebar-avatar" aria-hidden="true">{{ (user.nickname or 'E')[0]|upper }}</span><span class="sidebar-email" title="{{ user.email }}">{{ user.email }}</span></div>
     </aside>
 
     <main class="settings-main" id="settings-content">
@@ -74,6 +74,15 @@
         <section class="settings-panel" data-settings-panel="account" aria-labelledby="account-card-title" hidden>
           <div class="panel-heading"><div><p class="panel-kicker" data-i18n="accountDetails">ACCOUNT DETAILS</p><h2 id="account-card-title" data-i18n="settingsAccount">Account</h2></div><span class="panel-icon" aria-hidden="true">◈</span></div>
           {% if is_admin %}<a class="settings-button quiet-button admin-users-link" href="/admin/users" data-i18n="manageUsers">Manage users</a>{% endif %}
+          <section class="account-subsection" aria-labelledby="nickname-settings-title">
+            <h3 id="nickname-settings-title" data-i18n="nickname">Nickname</h3>
+            <form class="settings-form" id="nickname-form">
+              <label for="settings-nickname" data-i18n="nicknameHint">What should we call you?</label>
+              <input id="settings-nickname" name="nickname" autocomplete="nickname" maxlength="30" value="{{ user.nickname }}" required>
+              <button class="settings-button primary-button" type="submit" data-i18n="saveChanges">Save changes</button>
+              <p id="nickname-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+            </form>
+          </section>
           <div class="plan-card">
             {% set plan_label = 'ennoicPro' if account.plan == 'pro' else 'freePlan' %}
             {% set plan_status_label = 'subscriptionActive' if account.status == 'active' else 'subscriptionCanceled' if account.status == 'canceled' else 'subscriptionPastDue' if account.plan == 'pro' and account.status == 'past_due' else 'subscriptionFree' %}

@@ -160,6 +160,16 @@
     $("settings-no-matches").hidden = matches !== 0;
   });
 
+  $("nickname-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button"); button.disabled = true;
+    try {
+      await postJSON("/api/account/nickname", {nickname: $("settings-nickname").value});
+      $("nickname-feedback").textContent = t("nicknameSaved");
+    } catch (error) { $("nickname-feedback").textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+
   $("password-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;

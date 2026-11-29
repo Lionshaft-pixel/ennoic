@@ -1440,8 +1440,7 @@ function startNewChat() {
 els.newChat.addEventListener("click", startNewChat);
 els.search.addEventListener("input", renderHistory);
 els.openSettings.addEventListener("click", openSettings);
-// All memory values stay in the existing person/object/time fields. Editing
-// the details field is free text, so no LLM reinterpretation can lose a change.
+// Independent notes are saved verbatim; rendering always uses textContent.
 let memoryRows = [];
 function renderMemories() {
   $("memory-list").replaceChildren(...memoryRows.map(memory => {
@@ -1449,7 +1448,7 @@ function renderMemories() {
     item.dataset.memoryId = memory.id;
     const copy = document.createElement("p");
     copy.className = "memory-copy";
-    copy.textContent = [memory.person, memory.object, memory.time].filter(Boolean).join(" · ");
+    copy.textContent = memory.content;
     const actions = document.createElement("div");
     actions.className = "memory-actions";
     const edit = document.createElement("button");
@@ -1474,36 +1473,39 @@ function renderMemories() {
   }));
 }
 function editMemory(item, memory) {
+  $("memory-list").querySelectorAll(".memory-actions button").forEach(button => { button.disabled = true; });
   const form = document.createElement("form");
   form.className = "memory-editor";
-  for (const [field, key] of [["person", "memoryPerson"], ["object", "memoryDetails"], ["time", "memoryTime"]]) {
-    const label = document.createElement("label"); label.textContent = t(key);
-    const input = document.createElement(field === "object" ? "textarea" : "input");
-    input.name = field; input.value = memory[field]; input.maxLength = 5000;
-    input.id = `memory-${field}-${memory.id}`; label.htmlFor = input.id;
-    form.append(label, input);
-  }
+  const label = document.createElement("label"); label.textContent = t("memoryNote");
+  const input = document.createElement("textarea");
+  input.name = "content"; input.value = memory.content || ""; input.maxLength = 15000; input.required = true; input.rows = 5;
+  input.id = `memory-content-${memory.id || "new"}`; label.htmlFor = input.id;
+  form.append(label, input);
   const actions = document.createElement("div"); actions.className = "memory-actions";
   const save = document.createElement("button"); save.type = "submit"; save.className = "btn primary"; save.textContent = t("saveChanges");
   const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "btn"; cancel.textContent = t("cancel");
-  cancel.addEventListener("click", () => { renderMemories(); $("memory-list").querySelector(`[data-memory-id="${CSS.escape(memory.id)}"] button`)?.focus(); });
+  cancel.addEventListener("click", () => { renderMemories(); $("add-memory").focus(); });
   const error = document.createElement("p"); error.className = "form-error"; error.setAttribute("role", "alert");
   actions.append(save, cancel); form.append(actions, error);
   form.addEventListener("submit", async event => {
     event.preventDefault(); save.disabled = true; cancel.disabled = true; error.textContent = "";
+    $("add-memory").disabled = true;
     try {
-      const result = await requestJSON(`/api/account/memories/${encodeURIComponent(memory.id)}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
+      const result = await requestJSON(memory.id ? `/api/account/memories/${encodeURIComponent(memory.id)}` : "/api/account/memories", {
+        method: memory.id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(Object.fromEntries(new FormData(form))),
       });
-      memoryRows = memoryRows.map(row => row.id === memory.id ? result.memory : row);
+      if (memory.id) memoryRows = memoryRows.map(row => row.id === memory.id ? result.memory : row);
+      else if (!memoryRows.some(row => row.id === result.memory.id)) memoryRows.push(result.memory);
       renderMemories(); $("memory-status").textContent = t("memorySaved");
-      $("memory-list").querySelector(`[data-memory-id="${CSS.escape(memory.id)}"] button`)?.focus();
+      $("add-memory").focus();
     } catch (failure) { error.textContent = failure.message; save.disabled = false; cancel.disabled = false; }
+    finally { $("add-memory").disabled = false; }
   });
   item.replaceChildren(form); form.querySelector("textarea").focus();
 }
 async function loadMemory() {
+  $("add-memory").disabled = true;
   $("memory-status").textContent = t("dashboardMemoryLoading");
   $("memory-list").replaceChildren(); $("retry-memory").hidden = true;
   try {
@@ -1512,6 +1514,8 @@ async function loadMemory() {
     $("memory-status").textContent = memories.length ? "" : t("dashboardMemoryEmpty");
   } catch (error) {
     $("memory-status").textContent = error.message; $("retry-memory").hidden = false;
+  } finally {
+    $("add-memory").disabled = false;
   }
 }
 let resumeMemoryAndroidBack = null;
@@ -1521,6 +1525,10 @@ $("open-memory").addEventListener("click", () => {
   $("memory-dialog").showModal(); void loadMemory();
 });
 $("retry-memory").addEventListener("click", loadMemory);
+$("add-memory").addEventListener("click", () => {
+  if ($("memory-list").querySelector("form")) { $("memory-list").querySelector("textarea").focus(); return; }
+  const item = document.createElement("li"); $("memory-list").append(item); editMemory(item, {id: "", content: ""});
+});
 $("close-memory").addEventListener("click", () => $("memory-dialog").close());
 const subscriptionView = EnnoicSubscriptionUI.createSubscriptionView({
   upgrade: els.upgrade,

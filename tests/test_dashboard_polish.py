@@ -130,7 +130,7 @@ class DashboardPolishTests(AccountTestCase):
         with patch.dict(os.environ, {"GROQ_API_KEY": "test-only-key"}), patch("models.requests.post", return_value=response) as provider:
             for attempt in (1, 2):
                 result = self.client.post('/api/chat', json={"conversation_id": "reminder-regression",
-                    "message": "Remember to wish happy birthday to gino on 2 december", "request_id": f"birthday-regression-request-{attempt}"}, headers=self.headers)
+                    "message": "Remind me to wish happy birthday to gino on 2 december", "request_id": f"birthday-regression-request-{attempt}"}, headers=self.headers)
                 self.assertEqual(result.status_code, 200)
                 if attempt == 2:
                     self.assertEqual(len(result.get_json()["task_confirmations"]), 1)

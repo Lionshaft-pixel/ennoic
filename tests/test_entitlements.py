@@ -329,6 +329,7 @@ class EntitlementTests(unittest.TestCase):
             "person": "Ari",
             "object": "keys",
             "time": "tomorrow",
+            "content": "Ari · keys · tomorrow",
         }])
 
     def test_concurrent_ai_reservations_cannot_consume_the_last_quota_slot_more_than_once(self):

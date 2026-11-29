@@ -36,7 +36,7 @@
         <button class="nav" id="open-settings" type="button" aria-label="Settings" title="Settings" data-i18n-aria-label="settings" data-i18n-title="settings">
           <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
         </button>
-        <span class="avatar" aria-label="{{ user.email }}">{{ user.email[0]|upper }}</span>
+        <span class="avatar" aria-label="{{ user.nickname or 'Account' }}">{{ (user.nickname or 'E')[0]|upper }}</span>
       </div>
     </nav>
 
@@ -67,7 +67,7 @@
         <p class="history-status" id="history-status" role="status" aria-live="polite" hidden></p>
       </nav>
       <div class="account-menu-user" role="group" aria-label="Account">
-        <span class="dashboard-avatar" aria-hidden="true">{{ user.email[0]|upper }}</span>
+        <span class="dashboard-avatar" aria-hidden="true">{{ (user.nickname or 'E')[0]|upper }}</span>
         <p class="account-email" title="{{ user.email }}">{{ user.email }}</p>
         <span class="pro-badge" id="account-pro-badge" aria-label="Ennoic Pro subscriber" title="Ennoic Pro" {% if account_plan != 'pro' %}hidden{% endif %}>PRO</span>
       </div>
@@ -122,7 +122,7 @@
           <div class="stage" id="stage" data-chat-state="empty">
             <section class="hero" id="hero">
               <div class="orb" aria-hidden="true"></div>
-              <h1><span id="greeting" data-i18n="greetingMorning">Good morning</span>, {{ user.email.split('@')[0] }}.<br><span data-i18n="whatsOnYourMind">What’s on your mind?</span></h1>
+              <h1><span id="greeting" data-i18n="greetingMorning">Good morning</span>{% if user.nickname %}, {{ user.nickname }}{% endif %}.<br><span data-i18n="whatsOnYourMind">What’s on your mind?</span></h1>
             </section>
             <div class="thread" id="thread">
               <section class="empty" id="empty-state" hidden>
@@ -152,6 +152,7 @@
     <p data-i18n="dashboardMemoryHint">Saved context used in your replies. Ask Ennoic in chat to remember or forget something.</p>
     <p id="memory-status" role="status" aria-live="polite"></p>
     <ul id="memory-list"></ul>
+    <button id="add-memory" type="button" class="btn" data-i18n="addMemory">Add memory</button>
     <div class="dialog-actions">
       <button class="btn" id="retry-memory" type="button" hidden data-i18n="dashboardRetry">Retry</button>
       <button class="btn primary" id="close-memory" type="button" data-i18n="dashboardDone">Done</button>

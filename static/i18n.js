@@ -3,6 +3,11 @@
 (() => {
   const messages = {
     en: {
+      addMemory: "Add memory",
+      memoryNote: "Memory",
+      nickname: "Nickname",
+      nicknameHint: "What should we call you?",
+      nicknameSaved: "Nickname saved.",
       memoryPerson: "Person (optional)",
       memoryDetails: "Memory details",
       memoryTime: "Time or extra details (optional)",
@@ -238,6 +243,11 @@
       retry: "Try again",
     },
     es: {
+      addMemory: "Añadir recuerdo",
+      memoryNote: "Recuerdo",
+      nickname: "Apodo",
+      nicknameHint: "¿Cómo te llamamos?",
+      nicknameSaved: "Apodo guardado.",
       memoryPerson: "Persona (opcional)",
       memoryDetails: "Detalles del recuerdo",
       memoryTime: "Fecha u otros detalles (opcional)",
@@ -473,6 +483,11 @@
       retry: "Reintentar",
     },
     fr: {
+      addMemory: "Ajouter un souvenir",
+      memoryNote: "Souvenir",
+      nickname: "Surnom",
+      nicknameHint: "Comment vous appeler ?",
+      nicknameSaved: "Surnom enregistré.",
       memoryPerson: "Personne (facultatif)",
       memoryDetails: "Détails du souvenir",
       memoryTime: "Date ou autres détails (facultatif)",

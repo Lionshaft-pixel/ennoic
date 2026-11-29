@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token }}">
+{% include "_pwa_head.html" %}
+<title>Ennoic — welcome</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/nickname.css">
+</head>
+<body class="intro">
+<div class="scenery" aria-hidden="true"><div class="bgv"></div>
+<div class="arc o"></div><div class="arc v"></div><div class="ridge"></div></div>
+<div class="logo">Ennoic</div>
+
+<main class="stage" id="s1">
+  <h1 id="t">Hi! What should we call you?</h1>
+  <div class="rest">
+  <form id="f" autocomplete="off">
+    <label class="sr" for="n">Your name</label>
+    <input id="n" maxlength="30" placeholder="Your nickname" autocomplete="nickname" required>
+    <button id="go" type="submit" aria-label="Continue" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+    </button>
+  </form>
+  <button class="skip" id="skip" type="button">Skip for now</button><p id="feedback" role="alert"></p>
+  <p class="note">You can change this anytime in settings.</p>
+  </div>
+</main>
+
+<main class="stage" id="s2" aria-live="polite">
+  <span class="orb"></span>
+  <h2 id="hi"></h2>
+  <p>Setting up your workspace…</p>
+  <div class="bar"><i></i></div>
+
+</main>
+
+<script src="/static/nickname.js" defer></script>
+</body>
+</html>

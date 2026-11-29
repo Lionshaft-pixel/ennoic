@@ -79,9 +79,6 @@ def main():
         @application.app.route("/qa/old-script.js")
         def old_javascript():
             return application.app.response_class(old_script, mimetype="application/javascript")
-        @application.app.route("/qa/prototype")
-        def prototype():
-            return (ROOT / "templates/dashboard_implement.html").read_text(encoding="utf-8")
         server = make_server("127.0.0.1", 0, application.app, threaded=True, request_handler=QuietHandler)
         Thread(target=server.serve_forever, daemon=True).start()
         origin = f"http://127.0.0.1:{server.server_port}"
@@ -119,14 +116,6 @@ def main():
                 expect(page.locator(".chat-task-card")).to_have_count(2)
                 page.screenshot(path=str(output / "desktop.png"))
                 checks.append("sign-in, real task/conversation data, conversation switching")
-                # Only the unmodified standalone prototype needs inline scripts.
-                # The integrated application is always tested with CSP enforced.
-                prototype_context = browser.new_context(bypass_csp=True, viewport={"width": 1440, "height": 900})
-                prototype_page = prototype_context.new_page()
-                prototype_page.goto(origin + "/qa/prototype")
-                expect(prototype_page.locator("#list .task")).to_have_count(3)
-                prototype_page.screenshot(path=str(output / "prototype.png"))
-                prototype_context.close()
                 old_page = context.new_page()
                 old_page.goto(origin + "/qa/old-dashboard")
                 old_page.screenshot(path=str(output / "old-dashboard.png"))
@@ -205,7 +194,7 @@ def main():
                 page.locator("#open-memory").click()
                 expect(page.locator("#memory-list")).to_contain_text("deep work before noon")
                 page.locator("#memory-list .memory-actions button").first.click()
-                page.locator('.memory-editor textarea[name="object"]').fill("Prefer violet, short replies, and deep work before noon.")
+                page.locator('.memory-editor textarea[name="content"]').fill("Prefer violet, short replies, and deep work before noon.")
                 page.locator(".memory-editor").get_by_role("button", name="Save changes", exact=True).click()
                 expect(page.locator("#memory-status")).to_have_text("Memory saved.")
                 expect(page.locator("#memory-list")).to_contain_text("Prefer violet")

@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import uuid
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -68,6 +69,8 @@ def _begin_user_write(db, user_id):
 def initialize():
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
+        if database_layer.uses_postgres():
+            db.execute("SELECT pg_advisory_xact_lock(346884729)")
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -88,6 +91,11 @@ def initialize():
         user_columns = {
             row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()
         }
+        if "nickname" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN nickname TEXT NOT NULL DEFAULT ''")
+        if "nickname_pending" not in user_columns:
+            # Existing accounts keep access and can choose a name in Settings.
+            db.execute("ALTER TABLE users ADD COLUMN nickname_pending INTEGER NOT NULL DEFAULT 0")
         if "auth_version" not in user_columns:
             db.execute("ALTER TABLE users ADD COLUMN auth_version INTEGER NOT NULL DEFAULT 0")
         if "deleted_at" not in user_columns:
@@ -306,10 +314,15 @@ def initialize():
             )
             """
         )
-        db.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS memories_user_person_object "
-            "ON memories(user_id, lower(person), lower(object))"
-        )
+        memory_columns = {row["name"] for row in db.execute("PRAGMA table_info(memories)").fetchall()}
+        if "content" not in memory_columns:
+            db.execute("ALTER TABLE memories ADD COLUMN content TEXT")
+        # Additive, restart-safe migration: retain the original structured fields.
+        for row in db.execute("SELECT id, person, object, time FROM memories WHERE content IS NULL").fetchall():
+            db.execute("UPDATE memories SET content = ? WHERE id = ? AND content IS NULL",
+                       (legacy_memory_content(dict(row)), row["id"]))
+        db.execute("DROP INDEX IF EXISTS memories_user_person_object")
+        db.execute("CREATE INDEX IF NOT EXISTS memories_user_created ON memories(user_id, created_at)")
         db.execute(
             "CREATE INDEX IF NOT EXISTS ai_requests_conversation "
             "ON ai_requests(user_id, conversation_id)"
@@ -389,15 +402,15 @@ def validate_password(password):
     return password
 
 
-def create_user(email, password):
+def create_user(email, password, *, nickname_pending=False):
     normalized = normalize_email(email)
     validate_password(password)
     user_id = str(uuid.uuid4())
     try:
         with connection() as db:
             db.execute(
-                "INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-                (user_id, normalized, generate_password_hash(password, method="pbkdf2:sha256:600000"), _now()),
+                "INSERT INTO users (id, email, password_hash, created_at, nickname_pending) VALUES (?, ?, ?, ?, ?)",
+                (user_id, normalized, generate_password_hash(password, method="pbkdf2:sha256:600000"), _now(), int(nickname_pending)),
             )
             db.execute(
                 "INSERT INTO account_subscriptions (user_id, plan, status, updated_at) VALUES (?, 'free', 'free', ?)",
@@ -411,7 +424,7 @@ def create_user(email, password):
 def get_user(user_id):
     with connection() as db:
         row = db.execute(
-            "SELECT id, email, password_hash, email_verified, created_at, password_changed_at, auth_version, deleted_at, purge_after "
+            "SELECT id, email, password_hash, email_verified, created_at, password_changed_at, auth_version, deleted_at, purge_after, nickname, nickname_pending "
             "FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
@@ -422,11 +435,29 @@ def get_user_by_email(email):
     normalized = normalize_email(email)
     with connection() as db:
         row = db.execute(
-            "SELECT id, email, password_hash, email_verified, created_at, password_changed_at, auth_version, deleted_at, purge_after "
+            "SELECT id, email, password_hash, email_verified, created_at, password_changed_at, auth_version, deleted_at, purge_after, nickname, nickname_pending "
             "FROM users WHERE email = ?",
             (normalized,),
         ).fetchone()
     return dict(row) if row else None
+
+
+def claim_nickname_onboarding(user_id):
+    """Consume once on display, including when the user leaves without submitting."""
+    with connection() as db:
+        result = db.execute("UPDATE users SET nickname_pending = 0 WHERE id = ? AND nickname_pending = 1 AND email_verified = 1 AND deleted_at IS NULL", (user_id,))
+    return result.rowcount == 1
+
+
+def save_nickname(user_id, nickname):
+    if not isinstance(nickname, str):
+        raise ValueError("Enter a nickname of 1 to 30 characters.")
+    nickname = unicodedata.normalize("NFC", nickname).strip()
+    if not 1 <= len(nickname) <= 30 or any(unicodedata.category(c).startswith("C") and c not in "\u200c\u200d" for c in nickname):
+        raise ValueError("Enter a nickname of 1 to 30 characters without control characters.")
+    with connection() as db:
+        db.execute("UPDATE users SET nickname = ?, nickname_pending = 0 WHERE id = ?", (nickname, user_id))
+    return nickname
 
 
 def record_user_login(user_id, client_ip):
@@ -867,13 +898,44 @@ def import_conversations(user_id, conversations):
     return imported
 
 
+def legacy_memory_content(memory):
+    """Lossless rendering of old records; never guess a missing relationship."""
+    return " · ".join(str(memory.get(field) or "") for field in ("person", "object", "time") if memory.get(field))
+
+
+def validate_memory_content(content):
+    if not isinstance(content, str) or not content.strip() or len(content) > 15000:
+        raise ValueError("Enter a memory of 1 to 15,000 characters.")
+    return content.strip()
+
+
+def create_memory(user_id, content, *, max_memories=None):
+    content = validate_memory_content(content)
+    from memory_text import resolve_relative_dates
+    content = resolve_relative_dates(content)
+    with connection() as db:
+        _begin_user_write(db, user_id)
+        existing = db.execute("SELECT * FROM memories WHERE user_id = ? AND lower(content) = lower(?)", (user_id, content)).fetchone()
+        if existing:
+            return {field: existing[field] for field in ("id", "content", "person", "object", "time")}, False
+        used = db.execute("SELECT COUNT(*) AS count FROM memories WHERE user_id = ?", (user_id,)).fetchone()["count"]
+        if max_memories is not None and used >= max_memories:
+            raise MemoryCapacityReached(used, max_memories)
+        memory_id = str(uuid.uuid4())
+        now = _now()
+        db.execute("INSERT INTO memories (id, user_id, person, object, time, content, created_at, updated_at) VALUES (?, ?, '', '', '', ?, ?, ?)",
+                   (memory_id, user_id, content, now, now))
+    return {"id": memory_id, "content": content, "person": "", "object": "", "time": ""}, True
+
+
 def list_memories(user_id):
     with connection() as db:
         rows = db.execute(
-            "SELECT id, person, object, time FROM memories WHERE user_id = ? ORDER BY created_at",
+            "SELECT id, content, person, object, time FROM memories WHERE user_id = ? ORDER BY created_at",
             (user_id,),
         ).fetchall()
-    return [dict(row) for row in rows]
+    # During a rolling deploy an older worker may still insert legacy-only rows.
+    return [{**dict(row), "content": row["content"] if row["content"] is not None else legacy_memory_content(dict(row))} for row in rows]
 
 
 def count_memories(user_id):
@@ -882,6 +944,17 @@ def count_memories(user_id):
 
 
 def update_memory(user_id, memory_id, changes):
+    if isinstance(changes, dict) and set(changes) == {"content"}:
+        content = validate_memory_content(changes["content"])
+        from memory_text import resolve_relative_dates
+        content = resolve_relative_dates(content)
+        with connection() as db:
+            _begin_user_write(db, user_id)
+            existing = db.execute("SELECT id FROM memories WHERE user_id = ? AND id <> ? AND lower(content) = lower(?)", (user_id, memory_id, content)).fetchone()
+            if existing:
+                raise ValueError("This memory already exists.")
+            cursor = db.execute("UPDATE memories SET content = ?, person = '', object = '', time = '', updated_at = ? WHERE id = ? AND user_id = ?", (content, _now(), memory_id, user_id))
+        return {"id": memory_id, "content": content, "person": "", "object": "", "time": ""} if cursor.rowcount else None
     if not isinstance(changes, dict) or not changes or set(changes) - {"person", "object", "time"}:
         raise ValueError("Only person, memory details, and time can be edited.")
     values = {}
@@ -899,8 +972,12 @@ def update_memory(user_id, memory_id, changes):
             if not any(combined[field] for field in ("person", "object", "time")):
                 raise ValueError("A memory cannot be empty.")
             assignments = ", ".join(f"{field} = ?" for field in values)
+            duplicate = db.execute("SELECT id FROM memories WHERE user_id = ? AND id <> ? AND lower(person) = lower(?) AND lower(object) = lower(?)", (user_id, memory_id, combined["person"], combined["object"])).fetchone()
+            if duplicate:
+                raise ValueError("A memory with this person and topic already exists.")
             db.execute(f"UPDATE memories SET {assignments}, updated_at = ? WHERE id = ? AND user_id = ?",
                        (*values.values(), _now(), memory_id, user_id))
+            db.execute("UPDATE memories SET content = ? WHERE id = ? AND user_id = ?", (legacy_memory_content(combined), memory_id, user_id))
             return {field: combined[field] for field in ("id", "person", "object", "time")}
     except database_layer.INTEGRITY_ERRORS as exc:
         raise ValueError("A memory with this person and topic already exists.") from exc
@@ -942,8 +1019,8 @@ def remember(user_id, person, object_name, time_value, *, max_memories=None):
         ).fetchone()
         if existing:
             db.execute(
-                "UPDATE memories SET time = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-                (time_value, _now(), existing["id"], user_id),
+                "UPDATE memories SET time = ?, content = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                (time_value, legacy_memory_content({"person": person, "object": object_name, "time": time_value}), _now(), existing["id"], user_id),
             )
             return "Updated existing memory"
         if max_memories is not None:
@@ -951,9 +1028,9 @@ def remember(user_id, person, object_name, time_value, *, max_memories=None):
             if used >= max_memories:
                 raise MemoryCapacityReached(used, max_memories)
         db.execute(
-            "INSERT INTO memories (id, user_id, person, object, time, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (str(uuid.uuid4()), user_id, person, object_name, time_value, _now(), _now()),
+            "INSERT INTO memories (id, user_id, person, object, time, content, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (str(uuid.uuid4()), user_id, person, object_name, time_value, legacy_memory_content({"person": person, "object": object_name, "time": time_value}), _now(), _now()),
         )
     return "Stored new memory"
 
@@ -1545,13 +1622,13 @@ def import_legacy_data(user_id, legacy_memories=()):
             ).fetchone()
             if existing:
                 db.execute(
-                    "UPDATE memories SET time = ?, updated_at = ? WHERE id = ?",
-                    (time_value, _now(), existing["id"]),
+                    "UPDATE memories SET time = ?, content = ?, updated_at = ? WHERE id = ?",
+                    (time_value, legacy_memory_content({"person": person, "object": object_name, "time": time_value}), _now(), existing["id"]),
                 )
             else:
                 db.execute(
-                    "INSERT INTO memories (id, user_id, person, object, time, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (str(uuid.uuid4()), user_id, person, object_name, time_value, _now(), _now()),
+                    "INSERT INTO memories (id, user_id, person, object, time, content, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (str(uuid.uuid4()), user_id, person, object_name, time_value, legacy_memory_content({"person": person, "object": object_name, "time": time_value}), _now(), _now()),
                 )
     return {"tasks": task_count, "memories": memory_count + len(prepared_memories)}

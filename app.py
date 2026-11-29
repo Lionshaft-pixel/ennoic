@@ -154,6 +154,8 @@ class Account(UserMixin):
         self.email = record["email"]
         self.email_verified = bool(record["email_verified"])
         self.auth_version = record["auth_version"]
+        self.nickname = record.get("nickname", "")
+        self.nickname_pending = bool(record.get("nickname_pending", 0))
 
 
 @login_manager.user_loader
@@ -612,6 +614,8 @@ def _is_configured_admin(email, *, email_verified=False):
 
 
 def _post_login_redirect():
+    if current_user.nickname_pending:
+        return redirect(url_for("nickname_onboarding"))
     target = session.pop("login_next", None)
     if target == url_for("checkout_page"):
         return redirect(target)
@@ -639,6 +643,8 @@ def app_email_help():
 @app.route("/")
 def home():
     if current_user.is_authenticated:
+        if current_user.nickname_pending:
+            return redirect(url_for("nickname_onboarding"))
         # Initial HTML only needs subscription status; usage counters load via
         # /api/entitlements. Avoid three extra database round trips on navigation.
         account_plan = entitlements.account_subscription_status(current_user.id)["plan"]
@@ -1016,7 +1022,7 @@ def google_callback():
     try:
         user = account_store.get_user_by_email(email)
         if user is None:
-            user = account_store.create_user(email, secrets.token_urlsafe(48))
+            user = account_store.create_user(email, secrets.token_urlsafe(48), nickname_pending=True)
             if user is not None:
                 notify_discord("registration")
             if user is None:
@@ -1054,7 +1060,7 @@ def register():
         ), 503
     email, password = request.form.get("email", ""), request.form.get("password", "")
     try:
-        user = account_store.create_user(email, password)
+        user = account_store.create_user(email, password, nickname_pending=True)
     except ValueError as exc:
         return _auth_template(auth_error=str(exc), active_form="register"), 400
     if user:
@@ -1114,7 +1120,7 @@ def continue_auth():
         ), 503
 
     try:
-        user = account_store.create_user(email, password)
+        user = account_store.create_user(email, password, nickname_pending=True)
     except ValueError as exc:
         return _auth_template(auth_error=str(exc)), 400
     if user is None:
@@ -1448,9 +1454,45 @@ def _purge_due_account_deletions(limit=25):
     )
 
 
-@app.route("/api/account/memories")
+@app.route("/onboarding/nickname")
+@login_required
+def nickname_onboarding():
+    if not account_store.claim_nickname_onboarding(current_user.id):
+        return redirect(url_for("app_launch" if session.get("app_launch") else "home"))
+    return render_template("nickname.html", csrf_token=generate_csrf())
+
+
+@app.route("/api/account/nickname", methods=["POST"])
+@login_required
+def nickname_profile():
+    data = _request_data() or {}
+    if data.get("skip") is True:
+        account_store.claim_nickname_onboarding(current_user.id)
+        nickname = current_user.nickname
+    else:
+        try:
+            nickname = account_store.save_nickname(current_user.id, data.get("nickname"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+    target = session.pop("login_next", None)
+    if target != url_for("checkout_page"):
+        target = url_for("app_launch" if session.get("app_launch") else "home")
+    return jsonify({"nickname": nickname, "next": target})
+
+
+@app.route("/api/account/memories", methods=["GET", "POST"])
 @login_required
 def memories():
+    if request.method == "POST":
+        try:
+            data = _request_data() or {}
+            limit = entitlements.account_entitlements(current_user.id)["usage"]["memories"]["limit"]
+            memory, created = account_store.create_memory(current_user.id, data.get("content"), max_memories=limit)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except account_store.MemoryCapacityReached as exc:
+            return jsonify({"error": f"Your plan's {exc.limit}-memory capacity is full.", "code": "memory_capacity_limit"}), 403
+        return jsonify({"memory": memory, "created": created}), 201 if created else 200
     return jsonify({"memories": account_store.list_memories(current_user.id)})
 
 
