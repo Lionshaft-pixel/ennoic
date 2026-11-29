@@ -7,12 +7,29 @@
   <meta name="color-scheme" content="light dark">
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>Ennoic</title>
+  <script nonce="{{ csp_nonce }}">
+    (() => {
+      const root = document.documentElement;
+      const userId = {{ user.id|tojson }};
+      root.dataset.taskPanelPreference = "open";
+      let language = "en";
+      try {
+        root.dataset.taskPanelPreference = localStorage.getItem("ennoic-mind:task-panel") === "closed" ? "closed" : "open";
+        const savedLanguage = localStorage.getItem(`ennoic-mind:language:${userId}`) || localStorage.getItem("ennoic-mind:language");
+        if (["en", "es", "fr"].includes(savedLanguage)) language = savedLanguage;
+      } catch { /* Local preferences are optional. */ }
+      root.dataset.dashboardLanguage = language;
+      const hour = new Date().getHours();
+      root.dataset.greetingPeriod = hour >= 21 || hour < 5 ? "late"
+        : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/workspace.css?v=personalized-dashboard-1">
-  <link rel="stylesheet" href="/static/mobile-responsive.css">
+  <link rel="stylesheet" href="/static/mobile-responsive.css?v=dashboard-first-paint-1">
   <link rel="stylesheet" href="/static/dashboard-desktop.css?v=personalized-dashboard-1">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/lib/marked.umd.js" defer></script>
@@ -20,7 +37,7 @@
   <script src="/static/i18n.js?v=personalized-dashboard-1" defer></script>
   <script src="/static/subscription-ui.js" defer></script>
   <script src="/static/task-state.js" defer></script>
-  <script src="/static/script.js?v=personalized-dashboard-1" defer></script>
+  <script src="/static/script.js?v=dashboard-first-paint-1" defer></script>
   <script src="/static/app-viewport.js" defer></script>
 </head>
 <body>
@@ -122,7 +139,26 @@
           <div class="stage" id="stage" data-chat-state="empty">
             <section class="hero" id="hero">
               <div class="orb" aria-hidden="true"></div>
-              <h1><span id="greeting">Good morning.</span><br><span id="conversation-starter">What’s on your mind?</span></h1>
+              <h1><span id="greeting"></span><br><span id="conversation-starter">What’s on your mind?</span></h1>
+              <script nonce="{{ csp_nonce }}">
+                (() => {
+                  const greetings = {
+                    en: {morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening", late: "Up late?", lateNamed: "Up late, {nickname}?"},
+                    es: {morning: "Buenos días", afternoon: "Buenas tardes", evening: "Buenas noches", late: "¿Sigues por aquí?", lateNamed: "¿Sigues por aquí, {nickname}?"},
+                    fr: {morning: "Bonjour", afternoon: "Bon après-midi", evening: "Bonsoir", late: "Encore debout ?", lateNamed: "Encore debout, {nickname} ?"},
+                  };
+                  const root = document.documentElement;
+                  const language = root.dataset.dashboardLanguage;
+                  const copy = greetings[language] || greetings.en;
+                  const nickname = document.getElementById("app").dataset.userNickname.trim();
+                  const period = root.dataset.greetingPeriod;
+                  const text = period === "late"
+                    ? (nickname ? copy.lateNamed.replace("{nickname}", nickname) : copy.late)
+                    : `${copy[period]}${nickname ? `, ${nickname}` : ""}.`;
+                  document.getElementById("greeting").textContent = text;
+                  root.classList.add("greeting-ready");
+                })();
+              </script>
             </section>
             <div class="thread" id="thread">
               <section class="empty" id="empty-state" hidden>

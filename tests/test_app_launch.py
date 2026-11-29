@@ -1,6 +1,7 @@
 """Installed-app entry and auth use existing accounts, CSRF, and OAuth state."""
 
 import os
+import re
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
@@ -87,6 +88,8 @@ class AppLaunchTests(AccountTestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(b'id="composer-input"', response.data)
                 self.assertNotIn(b'id="account-pro-badge" aria-label="Ennoic Pro subscriber" title="Ennoic Pro" hidden', response.data)
+                nonce = re.search(rb'<script nonce="([^"]+)"', response.data).group(1).decode()
+                self.assertIn(f"'nonce-{nonce}'", response.headers["Content-Security-Policy"])
             response = client.get("/settings")
             self.assertEqual(response.status_code, 200)
             self.assertIn(b'data-account-has-billing="true"', response.data)

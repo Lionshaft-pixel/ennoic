@@ -103,6 +103,83 @@ def main():
                 expect(page.locator("#dashboard-account-name")).to_have_text("My Account")
                 expect(page.locator(".dashboard-avatar")).to_have_text("M")
                 expect(page.locator(".account-menu-user")).not_to_contain_text(user["email"])
+                assert page.evaluate(
+                    "document.documentElement.dataset.taskPanelPreference"
+                ) == "open"
+                expect(page.locator("#task-dashboard")).to_be_visible()
+                first_frame = context.new_page()
+                first_frame.set_viewport_size({"width": 1440, "height": 900})
+                first_frame.add_init_script("""(() => {
+                  const params = new URL(location.href).searchParams;
+                  const panel = params.get("qaPanel");
+                  if (panel === "unset") localStorage.removeItem("ennoic-mind:task-panel");
+                  else localStorage.setItem("ennoic-mind:task-panel", panel === "closed" ? "closed" : "open");
+                  const hour = Number(params.get("qaHour"));
+                  const nativeGetHours = Date.prototype.getHours;
+                  Date.prototype.getHours = function() {
+                    return Number.isInteger(hour) ? hour : nativeGetHours.call(this);
+                  };
+                })();""")
+                first_frame.route(
+                    "**/static/script.js*",
+                    lambda route: route.fulfill(status=200, content_type="text/javascript", body=""),
+                )
+                for hour, greeting, panel in [
+                    (4, "Up late?", "closed"), (5, "Good morning.", "open"),
+                    (9, "Good morning.", "unset"),
+                    (11, "Good morning.", "closed"), (12, "Good afternoon.", "open"),
+                    (16, "Good afternoon.", "closed"), (17, "Good evening.", "open"),
+                    (20, "Good evening.", "closed"), (21, "Up late?", "open"),
+                    (0, "Up late?", "closed"),
+                ]:
+                    first_frame.goto(f"{origin}/?qaHour={hour}&qaPanel={panel}", wait_until="load")
+                    expect(first_frame.locator("#greeting")).to_have_text(greeting)
+                    display = first_frame.locator("#task-dashboard").evaluate(
+                        "(element) => getComputedStyle(element).display"
+                    )
+                    assert display == ("none" if panel == "closed" else "flex"), (hour, panel, display)
+                    preference = first_frame.evaluate(
+                        "document.documentElement.dataset.taskPanelPreference"
+                    )
+                    assert preference == ("closed" if panel == "closed" else "open"), (hour, panel, preference)
+                    assert first_frame.evaluate(
+                        "document.documentElement.classList.contains('greeting-ready')"
+                    )
+                first_frame.close()
+                timezone_results = []
+                fixed_clock = """(() => {
+                  const NativeDate = Date;
+                  const fixed = NativeDate.parse("2026-01-01T20:30:00.000Z");
+                  window.Date = class extends NativeDate {
+                    constructor(...args) { super(...(args.length ? args : [fixed])); }
+                    static now() { return fixed; }
+                  };
+                  localStorage.setItem("ennoic-mind:task-panel", "open");
+                })();"""
+                for timezone, expected in [
+                    ("Pacific/Kiritimati", "Good morning."),
+                    ("America/Los_Angeles", "Good afternoon."),
+                ]:
+                    timezone_context = browser.new_context(
+                        viewport={"width": 1440, "height": 900},
+                        timezone_id=timezone,
+                        storage_state=context.storage_state(),
+                    )
+                    timezone_page = timezone_context.new_page()
+                    timezone_page.add_init_script(fixed_clock)
+                    timezone_page.route(
+                        "**/static/script.js*",
+                        lambda route: route.fulfill(status=200, content_type="text/javascript", body=""),
+                    )
+                    timezone_page.goto(origin + "/app", wait_until="load")
+                    expect(timezone_page.locator("#greeting")).to_have_text(expected)
+                    timezone_results.append(timezone)
+                    timezone_context.close()
+                page.evaluate("localStorage.removeItem('ennoic-mind:task-panel')")
+                checks.append(
+                    "first-frame saved panel state and all greeting boundaries before deferred dashboard code; "
+                    f"browser timezone greetings: {', '.join(timezone_results)}"
+                )
                 local_hour = page.evaluate("new Date().getHours()")
                 local_greeting = "Up late?" if local_hour >= 21 or local_hour < 5 else (
                     "Good morning." if local_hour < 12 else
@@ -273,6 +350,8 @@ def main():
                 page.set_viewport_size({"width": 1440, "height": 900})
                 if page.locator("#app").get_attribute("data-sidebar") == "closed":
                     page.locator("#toggle-sidebar").click()
+                page.locator("#collapse-tasks").click()
+                expect(page.locator("#task-dashboard")).not_to_be_visible()
                 page.locator("#open-settings").click()
                 expect(page.locator("#settings-app")).to_be_visible()
                 expect(page.locator("#settings-page-title")).to_have_text("Settings")
@@ -294,6 +373,9 @@ def main():
                 page.locator("#nickname-form button").click()
                 expect(page.locator("#nickname-feedback")).to_have_text("Nickname saved.")
                 page.go_back()
+                expect(page.locator("#task-dashboard")).not_to_be_visible()
+                assert page.locator("#app").get_attribute("data-task-panel") == "closed"
+                page.locator("#restore-tasks").click()
                 expect(page.locator("#dashboard-account-name")).to_have_text("Dashboard Friend")
                 expect(page.locator(".dashboard-avatar")).to_have_text("D")
                 expect(page.locator("#greeting")).to_contain_text("Dashboard Friend")

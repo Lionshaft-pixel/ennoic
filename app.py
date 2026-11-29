@@ -245,6 +245,7 @@ def add_security_headers(response):
         or getattr(g, "pricing_csp_nonce", None)
         or getattr(g, "checkout_csp_nonce", None)
     )
+    dashboard_nonce = getattr(g, "dashboard_csp_nonce", None)
     if bundle_nonce:
         # Paddle.js injects its overlay stylesheet into the pricing document.
         # Keep that permission scoped to payment pages and the exact CDN origin.
@@ -259,6 +260,15 @@ def add_security_headers(response):
             "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https://api.razorpay.com https://checkout.razorpay.com https://*.paddle.com https://*.paddle.net; "
             "frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.paddle.com https://*.paddle.net; "
             "worker-src 'self'; manifest-src 'self'; "
+            "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        )
+    elif dashboard_nonce:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            f"script-src 'self' 'nonce-{dashboard_nonce}' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; "
+            "connect-src 'self'; worker-src 'self'; manifest-src 'self'; "
             "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
         )
     else:
@@ -648,9 +658,10 @@ def home():
         # Initial HTML only needs subscription status; usage counters load via
         # /api/entitlements. Avoid three extra database round trips on navigation.
         account_plan = entitlements.account_subscription_status(current_user.id)["plan"]
+        g.dashboard_csp_nonce = secrets.token_urlsafe(18)
         return render_template(
             "index.html", user=current_user, account_plan=account_plan,
-            csrf_token=generate_csrf(),
+            csrf_token=generate_csrf(), csp_nonce=g.dashboard_csp_nonce,
         )
     g.landing_csp_nonce = secrets.token_urlsafe(18)
     return render_template("landing.html", csp_nonce=g.landing_csp_nonce)

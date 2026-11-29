@@ -157,11 +157,13 @@ function updateGreeting() {
     els.greeting.textContent = nickname
       ? t("greetingLateNamed", { nickname })
       : t("greetingLate");
+    document.documentElement.classList.add("greeting-ready");
     return;
   }
   const greetingKey = hour < 12 ? "greetingMorning"
     : hour < 17 ? "greetingAfternoon" : "greetingEvening";
   els.greeting.textContent = `${t(greetingKey)}${nickname ? `, ${nickname}` : ""}.`;
+  document.documentElement.classList.add("greeting-ready");
 }
 
 function applyDashboardNickname(nickname) {
@@ -426,6 +428,7 @@ els.mobileSettings.addEventListener("click", openSettings);
 
 function setTaskPanelOpen(open, persist = true) {
   els.app.dataset.taskPanel = open ? "open" : "closed";
+  document.documentElement.dataset.taskPanelPreference = open ? "open" : "closed";
   els.collapseTasks.setAttribute("aria-expanded", String(open));
   els.collapseTasks.setAttribute("aria-label", t(open ? "hideTasks" : "showTasks"));
   els.collapseTasks.title = t(open ? "hideTasks" : "showTasks");
@@ -1680,6 +1683,7 @@ const subscriptionView = EnnoicSubscriptionUI.createSubscriptionView({
 });
 $("app-entitlements-retry").addEventListener("click", subscriptionView.refresh);
 window.addEventListener("pageshow", (event) => {
+  setTaskPanelOpen(loadTaskPanelPreference(), false);
   if (event.persisted) {
     try {
       applyNicknameUpdate(localStorage.getItem(NICKNAME_UPDATE_KEY));

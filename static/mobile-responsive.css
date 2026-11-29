@@ -510,3 +510,18 @@
   .sidebar-account { display: none; }
   .settings-main { padding: 30px 24px 48px; }
 }
+
+.ennoic-app #greeting { display: inline-block; min-height: 1em; visibility: hidden; }
+html.greeting-ready .ennoic-app #greeting { visibility: visible; }
+html[data-task-panel-preference="closed"] .ennoic-app .workspace-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-task-panel-preference="closed"] .ennoic-app[data-view="tasks"] .workspace-grid {
+  grid-template-rows: minmax(0, 1fr);
+}
+html[data-task-panel-preference="closed"] .ennoic-app .task-dashboard,
+html[data-task-panel-preference="closed"] .ennoic-app .panel-divider { display: none; }
+html[data-task-panel-preference="closed"] .ennoic-app .top { right: 0; }
+@media (min-width: 941px) {
+  html[data-task-panel-preference="open"] .ennoic-app .restore-tasks { display: none; }
+}
