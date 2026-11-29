@@ -3,6 +3,12 @@
 (() => {
   const messages = {
     en: {
+      dashboardMemory: "Memory",
+      dashboardMemoryHint: "Saved context used in your replies. Ask Ennoic in chat to remember or forget something.",
+      dashboardMemoryLoading: "Loading memories…",
+      dashboardMemoryEmpty: "No saved memories yet.",
+      dashboardRetry: "Retry",
+      dashboardDone: "Done",
       skipToMessage: "Skip to message box",
       conversations: "Conversations",
       toggleConversationsSidebar: "Toggle conversations sidebar",
@@ -225,6 +231,12 @@
       retry: "Try again",
     },
     es: {
+      dashboardMemory: "Memoria",
+      dashboardMemoryHint: "Contexto guardado para tus respuestas. Pide a Ennoic en el chat que recuerde u olvide algo.",
+      dashboardMemoryLoading: "Cargando recuerdos…",
+      dashboardMemoryEmpty: "Aún no hay recuerdos guardados.",
+      dashboardRetry: "Reintentar",
+      dashboardDone: "Listo",
       skipToMessage: "Ir al cuadro de mensaje",
       conversations: "Conversaciones",
       toggleConversationsSidebar: "Mostrar u ocultar la barra de conversaciones",
@@ -447,6 +459,12 @@
       retry: "Reintentar",
     },
     fr: {
+      dashboardMemory: "Mémoire",
+      dashboardMemoryHint: "Contexte enregistré pour vos réponses. Demandez à Ennoic dans le chat de mémoriser ou d’oublier quelque chose.",
+      dashboardMemoryLoading: "Chargement des souvenirs…",
+      dashboardMemoryEmpty: "Aucun souvenir enregistré.",
+      dashboardRetry: "Réessayer",
+      dashboardDone: "Terminé",
       skipToMessage: "Aller à la zone de message",
       conversations: "Conversations",
       toggleConversationsSidebar: "Afficher ou masquer la barre des conversations",

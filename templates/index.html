@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/workspace.css">
   <link rel="stylesheet" href="/static/mobile-responsive.css">
+  <link rel="stylesheet" href="/static/dashboard-desktop.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/lib/marked.umd.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" defer></script>
   <script src="/static/i18n.js" defer></script>
@@ -49,6 +51,10 @@
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         <span data-i18n="newConversation">New conversation</span>
       </button>
+      <button class="dashboard-memory" id="open-memory" type="button">
+        <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4 4 4 0 0 0-3 5 4 4 0 0 0 3 6 4 4 0 0 0 8 0 4 4 0 0 0 3-6 4 4 0 0 0-3-5 4 4 0 0 0-4-4Zm0 0v18"/></svg>
+        <span data-i18n="dashboardMemory">Memory</span>
+      </button>
       <h2 class="history-title chats-heading" data-i18n="chats">Chats</h2>
       <label class="sr-only" for="search" data-i18n="searchConversations">Search conversations</label>
       <input class="search" id="search" type="search" placeholder="Search conversations" data-i18n-placeholder="searchConversationsPlaceholder" autocomplete="off">
@@ -58,6 +64,7 @@
         <p class="history-status" id="history-status" role="status" aria-live="polite" hidden></p>
       </nav>
       <div class="account-menu-user" role="group" aria-label="Account">
+        <span class="dashboard-avatar" aria-hidden="true">{{ user.email[0]|upper }}</span>
         <p class="account-email" title="{{ user.email }}">{{ user.email }}</p>
         <span class="pro-badge" id="account-pro-badge" aria-label="Ennoic Pro subscriber" title="Ennoic Pro" {% if account_plan != 'pro' %}hidden{% endif %}>PRO</span>
       </div>
@@ -66,6 +73,7 @@
     </aside>
     <main class="main">
       <header class="top">
+        <span class="desktop-conversation-title" id="conversation-title"></span>
         <button class="mobile-menu" id="mobile-menu-toggle" type="button" aria-label="Open conversations menu" aria-controls="sidebar" aria-expanded="false" hidden>
           <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
@@ -135,6 +143,17 @@
       </div>
     </main>
   </div>
+
+  <dialog id="memory-dialog" aria-labelledby="memory-title">
+    <h2 id="memory-title" data-i18n="dashboardMemory">Memory</h2>
+    <p data-i18n="dashboardMemoryHint">Saved context used in your replies. Ask Ennoic in chat to remember or forget something.</p>
+    <p id="memory-status" role="status" aria-live="polite"></p>
+    <ul id="memory-list"></ul>
+    <div class="dialog-actions">
+      <button class="btn" id="retry-memory" type="button" hidden data-i18n="dashboardRetry">Retry</button>
+      <button class="btn primary" id="close-memory" type="button" data-i18n="dashboardDone">Done</button>
+    </div>
+  </dialog>
 
   <dialog id="task-editor" aria-labelledby="task-editor-title">
     <form id="task-editor-form">

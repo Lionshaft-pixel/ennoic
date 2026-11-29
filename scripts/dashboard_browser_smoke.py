@@ -1,0 +1,243 @@
+"""Exercise the dashboard against an isolated SQLite database in real Chromium.
+
+Never loads .env. AI transport is stubbed; Flask handlers, CSRF, persistence,
+authentication and frontend actions are real. Requires playwright and Chromium
+or installed Edge. Screenshots and results go in ignored instance/dashboard-qa.
+Run: python scripts/dashboard_browser_smoke.py
+"""
+import json
+import logging
+import os
+from datetime import date, timedelta
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE = "662ee87f5e94378ebc487821e4ed5291b66b1f7d"
+sys.path.insert(0, str(ROOT))
+import dotenv
+from playwright.sync_api import sync_playwright, expect
+from flask import render_template_string
+from werkzeug.serving import make_server, WSGIRequestHandler
+
+
+class QuietHandler(WSGIRequestHandler):
+    def log(self, *args, **kwargs):
+        pass
+
+
+def main():
+    dotenv.load_dotenv = lambda *args, **kwargs: False
+    for key in list(os.environ):
+        if key.startswith(("ENNOIC_", "GOOGLE_", "GROQ_", "PADDLE_", "RAZORPAY_", "SMTP_", "RESEND_")) or key in {"DATABASE_URL", "DISCORD_WEBHOOK_URL"}:
+            os.environ.pop(key, None)
+    os.environ["ENNOIC_SECRET_KEY"] = "isolated-dashboard-smoke-secret-2026"
+    output = ROOT / "instance/dashboard-qa"
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="ennoic-dashboard-") as directory:
+        os.environ["ENNOIC_TASK_DB"] = str(Path(directory) / "test.sqlite3")
+        import app as application
+        import account_store
+        import task_store
+        application.app.config.update(TESTING=True, RATELIMIT_ENABLED=False)
+        application.limiter.enabled = False
+        logging.getLogger("werkzeug").setLevel(logging.ERROR)
+        account_store.initialize()
+        user = account_store.create_user("anukalp@example.com", "dashboard-local-password-2026")
+        account_store.verify_email(user["id"])
+        for title, priority, offset, project in [
+            ("Send revised proposal to Meera", "high", 0, "Work"),
+            ("Review pull request #214", "high", 0, "Ennoic"),
+            ("Book dentist appointment", "low", 0, "Personal"),
+            ("Draft launch announcement", "high", 4, "Ennoic"),
+            ("Renew passport", "medium", -2, "Personal"),
+        ]:
+            task_store.create_task(dict(title=title, priority=priority, project=project,
+                                        due_date=(date.today() + timedelta(days=offset)).isoformat()), user_id=user["id"])
+        parent = task_store.create_task({"title": "Quarterly review", "project": "Work"}, user_id=user["id"])
+        task_store.create_tasks([{"title": "Prepare review slides"}], parent_task_id=parent["id"], user_id=user["id"])
+        account_store.remember(user["id"], "You", "prefer deep work before noon", "always")
+        account_store.create_conversation(user["id"], "launch-week", "Plan the launch week", [
+            {"role": "user", "text": "I need to get ready for the launch next week. Can you help me sort what’s left?"},
+            {"role": "assistant", "text": "Two launch tasks are on the critical path. Want me to mark both as high priority?\n\n- **Draft launch announcement** (open · Ennoic)\n- **Review pull request #214** (open · Ennoic)"},
+            {"role": "user", "text": "Yes. And leave the passport renewal where it is."},
+            {"role": "assistant", "text": "Both are high priority now. The passport renewal stays under Overdue so it doesn’t get lost."},
+        ])
+        account_store.create_conversation(user["id"], "errands", "Weekly groceries and errands")
+        application.process_message_with_metadata = lambda *a, **k: {"reply": "Local AI transport test succeeded."}
+        application.requests.sessions.Session.request = lambda *a, **k: (_ for _ in ()).throw(AssertionError("External server request blocked"))
+        # QA-only comparison routes; no preview/debug route enters production.
+        old_template = subprocess.check_output(["git", "show", f"{BASELINE}:templates/index.html"], cwd=ROOT).decode("utf-8")
+        old_script = subprocess.check_output(["git", "show", f"{BASELINE}:static/script.js"], cwd=ROOT).decode("utf-8")
+        @application.app.route("/qa/old-dashboard")
+        def old_dashboard():
+            return render_template_string(old_template.replace('/static/script.js', '/qa/old-script.js'), user=user, account_plan="free")
+        @application.app.route("/qa/old-script.js")
+        def old_javascript():
+            return application.app.response_class(old_script, mimetype="application/javascript")
+        @application.app.route("/qa/prototype")
+        def prototype():
+            return (ROOT / "templates/dashboard_implement.html").read_text(encoding="utf-8")
+        server = make_server("127.0.0.1", 0, application.app, threaded=True, request_handler=QuietHandler)
+        Thread(target=server.serve_forever, daemon=True).start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        errors = []
+        checks = []
+        try:
+            with sync_playwright() as p:
+                edge = Path("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")
+                options = {"executable_path": str(edge)} if edge.exists() else {}
+                browser = p.chromium.launch(headless=True, **options)
+                context = browser.new_context(viewport={"width": 1440, "height": 900})
+                page = context.new_page()
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(origin + "/login")
+                page.locator("#email").fill(user["email"])
+                page.locator("#password").fill("dashboard-local-password-2026")
+                page.get_by_role("button", name="Continue", exact=True).click()
+                expect(page.locator("#task-status")).to_contain_text("3 tasks")
+                page.get_by_role("button", name="Plan the launch week", exact=True).click()
+                expect(page.locator("#conversation-title")).to_have_text("Plan the launch week")
+                expect(page.locator(".chat-task-card")).to_have_count(2)
+                page.screenshot(path=str(output / "desktop.png"))
+                checks.append("sign-in, real task/conversation data, conversation switching")
+                # Only the unmodified standalone prototype needs inline scripts.
+                # The integrated application is always tested with CSP enforced.
+                prototype_context = browser.new_context(bypass_csp=True, viewport={"width": 1440, "height": 900})
+                prototype_page = prototype_context.new_page()
+                prototype_page.goto(origin + "/qa/prototype")
+                expect(prototype_page.locator("#list .task")).to_have_count(3)
+                prototype_page.screenshot(path=str(output / "prototype.png"))
+                prototype_context.close()
+                old_page = context.new_page()
+                old_page.goto(origin + "/qa/old-dashboard")
+                old_page.screenshot(path=str(output / "old-dashboard.png"))
+                old_page.close()
+                # Right-hand panel resizes in the direction of the pointer/key.
+                divider = page.locator("#panel-divider")
+                before = page.locator("#task-dashboard").bounding_box()["width"]
+                divider.focus()
+                page.keyboard.press("ArrowLeft")
+                assert page.locator("#task-dashboard").bounding_box()["width"] > before
+                box = divider.bounding_box()
+                page.mouse.move(box["x"] + 3, box["y"] + 100)
+                page.mouse.down()
+                page.mouse.move(box["x"] - 30, box["y"] + 100)
+                page.mouse.up()
+                page.locator("#collapse-tasks").click()
+                expect(page.locator("#task-dashboard")).not_to_be_visible()
+                page.locator("#restore-tasks").click()
+                page.locator("#toggle-sidebar").click()
+                expect(page.locator("#sidebar")).not_to_be_visible()
+                page.locator("#toggle-sidebar").click()
+                checks.append("keyboard/pointer panel resizing, collapse and restore")
+                row = page.locator('[data-conversation-id="errands"]')
+                row.hover()
+                row.locator(".conversation-menu-trigger").click()
+                row.get_by_role("menuitem", name="Rename", exact=True).click()
+                row.locator(".conversation-rename input").fill("Renamed errands")
+                row.get_by_role("button", name="Save", exact=True).click()
+                expect(row.locator(".history-item-title")).to_have_text("Renamed errands")
+                row.hover()
+                row.locator(".conversation-menu-trigger").click()
+                row.get_by_role("menuitem", name="Pin", exact=True).click()
+                expect(row.locator(".pinned-indicator")).to_be_visible()
+                row.hover()
+                row.locator(".conversation-menu-trigger").click()
+                row.get_by_role("menuitem", name="Delete", exact=True).click()
+                page.locator("#ennoic-confirmation").get_by_role("button", name="Delete", exact=True).click()
+                expect(row).to_have_count(0)
+                checks.append("persisted conversation rename, pin and deletion; embedded task cards")
+                page.locator("#search").fill("launch")
+                expect(page.locator(".history-row")).to_have_count(1)
+                page.locator("#search").fill("")
+                page.locator('[data-task-view="open"]').click()
+                page.locator("#task-search").fill("Ennoic")
+                expect(page.locator(".task-item")).to_have_count(2)
+                page.locator("#task-search").fill("")
+                expect(page.locator(".task-item.subtask")).to_have_count(1)
+                page.locator("#create-task").click()
+                page.locator("#task-title-input").fill("QA manual task")
+                page.locator("#task-project-input").fill("QA project")
+                page.locator("#task-priority-input").select_option("high")
+                page.locator("#save-task").click()
+                expect(page.locator(".task-title", has_text="QA manual task")).to_be_visible()
+                page.get_by_role("button", name="Edit QA manual task", exact=True).click(force=True)
+                page.locator("#task-title-input").fill("QA edited task")
+                page.locator("#save-task").click()
+                page.get_by_role("checkbox", name="Complete QA edited task", exact=True).check()
+                page.locator('[data-task-view="completed"]').click()
+                expect(page.locator(".task-title", has_text="QA edited task")).to_be_visible()
+                page.get_by_role("button", name="Delete QA edited task", exact=True).click(force=True)
+                page.locator("#ennoic-confirmation").get_by_role("button", name="Delete", exact=True).click()
+                expect(page.locator(".task-title", has_text="QA edited task")).to_have_count(0)
+                checks.append("task/project search, subtasks, manual create/edit/complete/delete with confirmation")
+                page.locator("#open-memory").click()
+                expect(page.locator("#memory-list")).to_contain_text("deep work before noon")
+                page.keyboard.press("Escape")
+                page.locator("#new-chat").click()
+                expect(page.locator("#sidebar")).to_be_visible()
+                page.locator("#composer-input").fill("Hello dashboard")
+                page.locator("#send").click()
+                expect(page.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
+                page.reload()
+                expect(page.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
+                checks.append("memory endpoint/modal, new chat, real chat handler and reload persistence (stubbed AI transport)")
+                # Server error states through existing frontend handlers.
+                page.route("**/api/tasks?*", lambda route: route.fulfill(status=503, json={"error": "QA task service unavailable"}))
+                page.locator('[data-task-view="today"]').click()
+                expect(page.locator("#task-status")).to_contain_text("QA task service unavailable")
+                page.unroute("**/api/tasks?*")
+                page.locator('[data-task-view="upcoming"]').click()
+                expect(page.locator(".task-title", has_text="Draft launch")).to_be_visible()
+                checks.append("task error state and recovery")
+                for width, height in [(1024, 768), (941, 900), (940, 900), (768, 1024), (390, 844)]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    if width <= 940:
+                        page.locator("#show-tasks-view").click()
+                        expect(page.locator("#task-dashboard")).to_be_visible()
+                        page.locator("#show-chat-view").click()
+                        expect(page.locator("#composer-input")).to_be_visible()
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    page.screenshot(path=str(output / f"viewport-{width}.png"))
+                checks.append("1024/941/940/768/390px breakpoints and overflow")
+                page.set_viewport_size({"width": 1440, "height": 900})
+                if page.locator("#app").get_attribute("data-sidebar") == "closed":
+                    page.locator("#toggle-sidebar").click()
+                page.locator("#open-settings").click()
+                expect(page.locator("#settings-app")).to_be_visible()
+                checks.append("settings navigation")
+                # Deliver an intentionally stale startup history after a real
+                # chat reply has arrived. It must preserve the new conversation.
+                delayed = context.new_page()
+                delayed.on("pageerror", lambda error: errors.append(str(error)))
+                held_history = []
+                delayed.route("**/api/conversations", lambda route: held_history.append(route)
+                              if route.request.method == "GET" else route.continue_())
+                delayed.goto(origin + "/app")
+                delayed.locator("#new-chat").click()
+                delayed.locator("#composer-input").fill("Slow history regression check")
+                delayed.locator("#send").click()
+                expect(delayed.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
+                assert held_history
+                with delayed.expect_response(lambda response: response.url.endswith("/api/conversations") and response.request.method == "GET") as response:
+                    held_history[0].fulfill(json={"conversations": [], "has_more": False, "history_limit": 10})
+                response.value.finished()
+                expect(delayed.locator("#conversation-title")).to_have_text("Slow history regression check")
+                expect(delayed.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
+                delayed.close()
+                checks.append("late startup history preserves a newly submitted conversation and reply")
+                assert not errors, errors
+                browser.close()
+            result = {"checks": checks, "page_errors": errors, "ai_transport": "stubbed; no external requests"}
+            (output / "results.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+            print(json.dumps(result, indent=2))
+        finally:
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

@@ -9,7 +9,6 @@ const STORAGE_KEY = `ennoic-mind:conversations:${USER_ID}`;
 const ACTIVE_ID_KEY = `ennoic-mind:active-conversation:${USER_ID}`;
 const LANGUAGE_KEY = `ennoic-mind:language:${USER_ID}`;
 const PANEL_SIZE_KEY = "ennoic-mind:panel-size";
-const DEMO = new URLSearchParams(location.search).has("demo");
 const TASK_PANEL_KEY = "ennoic-mind:task-panel";
 
 const $ = (id) => document.getElementById(id);
@@ -50,6 +49,8 @@ const stackedPanels = window.matchMedia("(max-width: 940px)");
 const t = (key, values) => EnnoicI18n.translate(language, key, values);
 let hasMoreConversationHistory = false;
 let conversationHistoryLimit = null;
+let initialHistoryLoaded = false;
+const conversationsStartedDuringLoad = new Set();
 
 function loadConversations() {
   try {
@@ -108,11 +109,11 @@ function loadPanelSizes() {
   try {
     const saved = JSON.parse(localStorage.getItem(PANEL_SIZE_KEY));
     return {
-      desktop: Number.isFinite(saved?.desktop) ? Math.min(0.65, Math.max(0.3, saved.desktop)) : 0.42,
+      desktop: Number.isFinite(saved?.desktop) ? Math.min(0.65, Math.max(0.3, saved.desktop)) : 0.375,
       mobile: Number.isFinite(saved?.mobile) ? Math.min(0.65, Math.max(0.32, saved.mobile)) : 0.42,
     };
   } catch {
-    return { desktop: 0.42, mobile: 0.42 };
+    return { desktop: 0.375, mobile: 0.42 };
   }
 }
 
@@ -164,6 +165,7 @@ mobile.addEventListener("change", () => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.defaultPrevented && sidebarIsOpen()
+    && !document.querySelector("dialog[open]")
     && !els.list.querySelector(".conversation-menu:not([hidden]), .conversation-rename input")) {
     e.preventDefault();
     setSidebar(false);
@@ -239,7 +241,7 @@ function applyPanelSize(size, persist = false) {
     ? parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom)
     : parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
   const extent = axis === "mobile" ? els.workspaceGrid.clientHeight : els.workspaceGrid.clientWidth;
-  const available = Math.max(1, extent - padding - 30);
+  const available = Math.max(1, extent - padding - (axis === "desktop" ? 6 : 30));
   const chatMinimum = axis === "mobile" ? 360 : 320;
   const maximum = Math.min(bounds[1], Math.max(bounds[0], (available - chatMinimum) / available));
   panelSizes[axis] = Math.min(maximum, Math.max(bounds[0], size));
@@ -275,14 +277,14 @@ els.panelDivider.addEventListener("pointermove", (event) => {
   const isMobile = resizePointer.axis === "mobile";
   const start = isMobile
     ? rect.top + parseFloat(styles.paddingTop)
-    : rect.left + parseFloat(styles.paddingLeft);
+    : rect.right - parseFloat(styles.paddingRight);
   const extent = isMobile ? els.workspaceGrid.clientHeight : els.workspaceGrid.clientWidth;
   const padding = isMobile
     ? parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom)
     : parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
-  const available = Math.max(1, extent - padding - 30);
+  const available = Math.max(1, extent - padding - (isMobile ? 30 : 6));
   const coordinate = isMobile ? event.clientY : event.clientX;
-  applyPanelSize((coordinate - start - 15) / available);
+  applyPanelSize(isMobile ? (coordinate - start - 15) / available : (start - coordinate - 3) / available);
 });
 els.panelDivider.addEventListener("pointerup", (event) => {
   if (!resizePointer || resizePointer.id !== event.pointerId) return;
@@ -292,8 +294,8 @@ els.panelDivider.addEventListener("pointerup", (event) => {
 els.panelDivider.addEventListener("pointercancel", () => { resizePointer = null; });
 els.panelDivider.addEventListener("keydown", (event) => {
   const axis = currentPanelAxis();
-  const increase = axis === "mobile" ? event.key === "ArrowDown" : event.key === "ArrowRight";
-  const decrease = axis === "mobile" ? event.key === "ArrowUp" : event.key === "ArrowLeft";
+  const increase = axis === "mobile" ? event.key === "ArrowDown" : event.key === "ArrowLeft";
+  const decrease = axis === "mobile" ? event.key === "ArrowUp" : event.key === "ArrowRight";
   if (increase || decrease) {
     event.preventDefault();
     applyPanelSize(panelSizes[axis] + (increase ? 0.02 : -0.02), true);
@@ -407,6 +409,7 @@ function createConversationMenu(conversation) {
 }
 
 function renderHistory() {
+  $("conversation-title").textContent = activeConversation()?.title || t("newConversation");
   const query = els.search.value.trim().toLowerCase();
   const shown = conversations
     .filter((c) => c.title.toLowerCase().includes(query))
@@ -871,6 +874,8 @@ function renderTaskList(tasks) {
     }
     if (task.priority && task.priority !== "medium") {
       metadata.append(taskChip(`${t(task.priority)} ${t("prioritySuffix")}`, `priority-${task.priority}`));
+    } else {
+      metadata.append(taskChip(t("normal"), "priority-medium"));
     }
     if (metadata.childElementCount) main.append(metadata);
 
@@ -1053,6 +1058,16 @@ function formatReply(text) {
     RETURN_DOM_FRAGMENT: true,
   });
 
+  // The task handler already returns structured Markdown task lists. Present
+  // those persisted replies as cards without inventing tasks or parsing AI prose.
+  fragment.querySelectorAll("li").forEach((item) => {
+    const title = item.firstElementChild;
+    if (title?.tagName === "STRONG" && /^\s*\((open|completed)(?:\s*·|\))/.test(title.nextSibling?.textContent || "")) {
+      item.classList.add("chat-task-card");
+      item.parentElement.classList.add("chat-task-cards");
+    }
+  });
+
   fragment.querySelectorAll("pre > code").forEach((code) => {
     const pre = code.parentElement;
     const block = document.createElement("div");
@@ -1160,6 +1175,7 @@ async function submitThought(text) {
     activeId = convo.id;
   }
   convo.messages.push({ role: "user", text, request_id: crypto.randomUUID() });
+  if (!initialHistoryLoaded) conversationsStartedDuringLoad.add(convo);
   saveConversations();
   render();
   scrollLatestUserToTop();
@@ -1202,13 +1218,6 @@ async function getReply(convo) {
 }
 
 async function requestReply(convo) {
-  if (DEMO) {
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    return {
-      reply: "## Demo reply\n\nThe backend isn't connected. This placeholder only tests the layout.\n\n- Nothing was sent to a server\n- Your message is saved in this browser only",
-      truncated: false,
-    };
-  }
   if (!convo.serverPersisted) {
     const created = await requestJSON("/api/conversations", {
       method: "POST",
@@ -1287,11 +1296,36 @@ function startNewChat() {
   saveConversations();
   render();
   els.input.focus();
-  setSidebar(false);
+  if (mobile.matches) setSidebar(false);
 }
 els.newChat.addEventListener("click", startNewChat);
 els.search.addEventListener("input", renderHistory);
 els.openSettings.addEventListener("click", openSettings);
+// The prototype's memory view reads the existing account-scoped endpoint.
+// Memory changes continue through the established AI chat controls.
+async function loadMemory() {
+  $("memory-status").textContent = t("dashboardMemoryLoading");
+  $("memory-list").replaceChildren();
+  $("retry-memory").hidden = true;
+  try {
+    const { memories } = await requestJSON("/api/account/memories");
+    $("memory-list").replaceChildren(...memories.map((memory) => {
+      const item = document.createElement("li");
+      item.textContent = [memory.person, memory.object, memory.time].filter(Boolean).join(" · ");
+      return item;
+    }));
+    $("memory-status").textContent = memories.length ? "" : t("dashboardMemoryEmpty");
+  } catch (error) {
+    $("memory-status").textContent = error.message;
+    $("retry-memory").hidden = false;
+  }
+}
+$("open-memory").addEventListener("click", () => {
+  $("memory-dialog").showModal();
+  void loadMemory();
+});
+$("retry-memory").addEventListener("click", loadMemory);
+$("close-memory").addEventListener("click", () => $("memory-dialog").close());
 const subscriptionView = EnnoicSubscriptionUI.createSubscriptionView({
   upgrade: els.upgrade,
   loading: $("app-entitlements-loading"),
@@ -1324,7 +1358,12 @@ requestJSON("/api/conversations")
   .then(({ conversations: saved, has_more: hasMore, history_limit: historyLimit }) => {
     hasMoreConversationHistory = hasMore === true;
     conversationHistoryLimit = historyLimit;
-    conversations = saved.map((conversation) => ({ ...conversation, serverPersisted: true }));
+    // A slow initial history response must not erase a conversation the user
+    // has already started (including its pending reply or newly assigned ID).
+    const started = [...conversationsStartedDuringLoad];
+    conversations = [...started, ...saved
+      .filter((conversation) => !started.some((current) => current.id === conversation.id))
+      .map((conversation) => ({ ...conversation, serverPersisted: true }))];
     if (!conversations.some((conversation) => conversation.id === activeId)) {
       activeId = null;
     }
@@ -1332,5 +1371,9 @@ requestJSON("/api/conversations")
     render();
     if (hasMore) showHistoryPlanNotice(historyLimit);
   })
-  .catch((err) => showHistoryStatus(err.message || t("conversationSaveFailed"), true));
+  .catch((err) => showHistoryStatus(err.message || t("conversationSaveFailed"), true))
+  .finally(() => {
+    initialHistoryLoaded = true;
+    conversationsStartedDuringLoad.clear();
+  });
 if (!mobile.matches) els.input.focus();
