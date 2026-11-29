@@ -114,6 +114,8 @@ def main():
                   const panel = params.get("qaPanel");
                   if (panel === "unset") localStorage.removeItem("ennoic-mind:task-panel");
                   else localStorage.setItem("ennoic-mind:task-panel", panel === "closed" ? "closed" : "open");
+                  localStorage.setItem("ennoic-mind:language", "en");
+                  Math.random = () => 0.02;
                   const hour = Number(params.get("qaHour"));
                   const nativeGetHours = Date.prototype.getHours;
                   Date.prototype.getHours = function() {
@@ -134,6 +136,13 @@ def main():
                 ]:
                     first_frame.goto(f"{origin}/?qaHour={hour}&qaPanel={panel}", wait_until="load")
                     expect(first_frame.locator("#greeting")).to_have_text(greeting)
+                    starter = first_frame.locator("#conversation-starter").text_content()
+                    assert starter == "What are we working on today?"
+                    assert first_frame.evaluate("""(starter) => {
+                      const phrases = window.EnnoicConversationStarters;
+                      return document.documentElement.dataset.conversationStarter === starter
+                        && (phrases[document.documentElement.dataset.dashboardLanguage] || phrases.en).includes(starter);
+                    }""", starter)
                     display = first_frame.locator("#task-dashboard").evaluate(
                         "(element) => getComputedStyle(element).display"
                     )
