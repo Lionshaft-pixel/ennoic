@@ -511,6 +511,166 @@
   .settings-main { padding: 30px 24px 48px; }
 }
 
+@media (max-width: 940px) {
+  :root {
+    color-scheme: dark;
+    --bg: #09090d;
+    --sidebar: #050508;
+    --panel: #0e0e14;
+    --surface: #14141c;
+    --hover: #1c1c27;
+    --text: #ececf2;
+    --muted: #a3a3b4;
+    --border: rgba(255,255,255,.06);
+    --accent: #6d4ff0;
+    --accent-hover: #7d61f7;
+    --accent-text: #fff;
+    --danger: #f0894a;
+    --danger-bg: #291d18;
+    --success: #9a85ff;
+    --display: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif;
+  }
+
+  body { background: var(--bg); }
+  .ennoic-app > .main {
+    background: radial-gradient(800px 420px at 50% -8%, rgba(109,79,240,.1), transparent 65%), var(--bg);
+  }
+  .ennoic-app .top {
+    border-bottom: 1px solid var(--border);
+    background: rgba(9,9,13,.94);
+    backdrop-filter: blur(14px);
+  }
+  .ennoic-app .mobile-menu {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+  }
+  .ennoic-app .mobile-view-switch {
+    border-color: var(--border);
+    background: var(--surface);
+  }
+  .ennoic-app .mobile-view-switch button[aria-pressed="true"] {
+    background: linear-gradient(135deg, #4a34b8, #6d4ff0);
+    color: #fff;
+    box-shadow: 0 2px 9px rgba(109,79,240,.25);
+  }
+  .ennoic-app #app-upgrade {
+    border-color: #6d4ff0;
+    background: linear-gradient(135deg, #4a34b8, #6d4ff0);
+    color: #fff;
+  }
+  .ennoic-app .sidebar .dashboard-memory {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 10px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    text-align: left;
+  }
+  .ennoic-app .sidebar .dashboard-memory svg { color: #9a85ff; }
+  .ennoic-app .sidebar .dashboard-memory:hover { background: var(--surface); color: var(--text); }
+  .ennoic-app .account-menu-user .dashboard-avatar {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #4a34b8, #7c62f5);
+    color: #fff;
+    font-size: 12px;
+  }
+  .ennoic-app .account-menu-user .account-name { color: var(--text); }
+  .ennoic-app .chat-panel {
+    border-color: var(--border);
+    background: radial-gradient(600px 320px at 50% 0, rgba(109,79,240,.055), transparent 70%), var(--panel);
+  }
+  .ennoic-app .hero .orb {
+    border-radius: 50%;
+    background: radial-gradient(circle, #000 40%, #1b1238 74%, #0a0714);
+    box-shadow: 0 0 0 1px rgba(154,133,255,.28), 0 0 18px rgba(109,79,240,.38);
+  }
+  .ennoic-app .hero .orb::before {
+    border-radius: 50%;
+    background: conic-gradient(transparent, rgba(171,152,255,.95), transparent 38%, rgba(109,79,240,.5), transparent 78%);
+    mask: radial-gradient(circle closest-side, transparent 76%, #000 80%, #000 88%, transparent 92%);
+  }
+  .ennoic-app .hero h1 { font-family: var(--display); }
+  .ennoic-app .task-dashboard {
+    border-color: var(--border);
+    border-radius: 17px;
+    background: var(--panel);
+  }
+  .ennoic-app .dashboard-heading h1 {
+    font-family: var(--display);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -.025em;
+  }
+  .ennoic-app .dashboard-heading .btn.primary {
+    border-color: #6d4ff0;
+    background: linear-gradient(135deg, #4a34b8, #6d4ff0);
+    color: #fff;
+  }
+  .ennoic-app .task-filters {
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .ennoic-app .task-filters button {
+    position: relative;
+    border-radius: 0;
+    color: var(--muted);
+  }
+  .ennoic-app .task-filters button[aria-pressed="true"] {
+    background: transparent;
+    color: var(--text);
+    font-weight: 500;
+  }
+  .ennoic-app .task-filters button[aria-pressed="true"]::after {
+    position: absolute;
+    right: 7px;
+    bottom: 0;
+    left: 7px;
+    height: 2px;
+    background: #9a85ff;
+    content: "";
+  }
+  .ennoic-app .task-item { border-bottom-color: var(--border); }
+  .ennoic-app .task-item:hover,
+  .ennoic-app .task-item:focus-within { background: var(--surface); }
+  .ennoic-app .task-check {
+    appearance: none;
+    border: 1.5px solid rgba(255,255,255,.2);
+    border-radius: 50%;
+    background: transparent;
+  }
+  .ennoic-app .task-check:hover { border-color: #9a85ff; }
+  .ennoic-app .task-check:checked { border-color: var(--accent); background: var(--accent); }
+  .ennoic-app .task-check:checked::after {
+    display: block;
+    width: 6px;
+    height: 10px;
+    margin: 3px 0 0 7px;
+    border: solid #fff;
+    border-width: 0 1.5px 1.5px 0;
+    content: "";
+    transform: rotate(45deg);
+  }
+  .ennoic-app .task-chip {
+    background: transparent;
+    color: var(--muted);
+  }
+  .ennoic-app .task-chip.priority-high,
+  .ennoic-app .task-chip.overdue { color: #f0894a; }
+  html[data-task-panel-preference="closed"] .ennoic-app[data-mobile-view="tasks"] .task-dashboard {
+    display: flex;
+  }
+}
+
 .ennoic-app #greeting { display: inline-block; min-height: 1em; visibility: hidden; }
 html.greeting-ready .ennoic-app #greeting { visibility: visible; }
 html[data-task-panel-preference="closed"] .ennoic-app .workspace-grid {

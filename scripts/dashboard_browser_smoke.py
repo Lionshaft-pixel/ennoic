@@ -99,6 +99,7 @@ def main():
                 page.locator("#email").fill(user["email"])
                 page.locator("#password").fill("dashboard-local-password-2026")
                 page.get_by_role("button", name="Continue", exact=True).click()
+                page.wait_for_selector("#app")
                 expect(page.locator("#task-status")).to_contain_text("3 tasks")
                 expect(page.locator("#dashboard-account-name")).to_have_text("My Account")
                 expect(page.locator(".dashboard-avatar")).to_have_text("M")
@@ -185,6 +186,8 @@ def main():
                     timezone_results.append(timezone)
                     timezone_context.close()
                 page.evaluate("localStorage.removeItem('ennoic-mind:task-panel')")
+                if page.locator("#app").get_attribute("data-task-panel") == "closed":
+                    page.locator("#restore-tasks").click()
                 checks.append(
                     "first-frame saved panel state and all greeting boundaries before deferred dashboard code; "
                     f"browser timezone greetings: {', '.join(timezone_results)}"
@@ -343,20 +346,52 @@ def main():
                 expect(page.locator("#task-status")).to_contain_text("QA task service unavailable")
                 page.unroute("**/api/tasks?*")
                 page.locator("#task-status").get_by_role("button", name="Retry", exact=True).click()
+                if page.locator("#app").get_attribute("data-task-panel") == "closed":
+                    page.locator("#restore-tasks").click()
                 page.locator('[data-task-view="upcoming"]').click()
                 expect(page.locator(".task-title", has_text="Draft launch")).to_be_visible()
                 checks.append("task error state and recovery")
-                for width, height in [(1024, 768), (941, 900), (940, 900), (768, 1024), (390, 844)]:
+                page.locator("#collapse-tasks").click()
+                expect(page.locator("#task-dashboard")).not_to_be_visible()
+                for width, height in [(1024, 768), (941, 900), (940, 900), (768, 1024), (390, 844), (360, 780)]:
                     page.set_viewport_size({"width": width, "height": height})
                     if width <= 940:
+                        if width == 390:
+                            page.locator("#mobile-menu-toggle").click()
+                            expect(page.locator("#open-memory")).to_be_visible()
+                            page.locator("#open-memory").click()
+                            expect(page.locator("#memory-dialog")).to_be_visible()
+                            page.keyboard.press("Escape")
+                            page.locator("#sidebar-close").click()
                         page.locator("#show-tasks-view").click()
                         expect(page.locator("#task-dashboard")).to_be_visible()
+                        assert page.locator("#app").get_attribute("data-task-panel") == "closed"
+                        if width == 360:
+                            page.locator("#task-search").fill("launch")
+                            expect(page.locator(".task-title", has_text="Draft launch")).to_be_visible()
+                            page.locator("#task-search").fill("")
+                            page.locator("#create-task").click()
+                            expect(page.locator("#task-editor")).to_be_visible()
+                            editor = page.locator("#task-editor").bounding_box()
+                            assert editor["x"] >= 0 and editor["x"] + editor["width"] <= width
+                            page.locator("#cancel-task").click()
+                            page.screenshot(path=str(output / "mobile-tasks-360.png"))
                         page.locator("#show-chat-view").click()
                         expect(page.locator("#composer-input")).to_be_visible()
+                        if width == 390:
+                            page.locator("#composer-input").fill("Mobile keyboard check")
+                            page.set_viewport_size({"width": width, "height": 420})
+                            page.wait_for_timeout(100)
+                            composer = page.locator(".composer").bounding_box()
+                            assert composer["y"] + composer["height"] <= 421, composer
+                            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                            page.locator("#composer-input").fill("")
+                            page.set_viewport_size({"width": width, "height": height})
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     page.screenshot(path=str(output / f"viewport-{width}.png"))
-                checks.append("1024/941/940/768/390px breakpoints and overflow")
+                checks.append("360/390px mobile task/chat, memory, keyboard and task-editor interactions; 768px tablet; 941/1024px layout and overflow")
                 page.set_viewport_size({"width": 1440, "height": 900})
+                page.locator("#restore-tasks").click()
                 if page.locator("#app").get_attribute("data-sidebar") == "closed":
                     page.locator("#toggle-sidebar").click()
                 page.locator("#collapse-tasks").click()
