@@ -1,4 +1,5 @@
 /* Responsive-only overrides. These rules intentionally do not affect desktop layouts. */
+.upgrade-mobile-label { display: none; }
 
 /* Keep the scrollable conversation and composer on the same centered column.
    Workspace's desktop scroll rail uses a negative margin; reset that on tablets. */
@@ -277,19 +278,32 @@
     height: var(--app-visible-height, 100dvh);
   }
   .ennoic-app .stage { padding-bottom: 12px; }
-  .ennoic-app .hero { min-height: 0; flex-shrink: 1; overflow: hidden; }
+  .ennoic-app .hero { min-height: 0; flex-shrink: 1; overflow: visible; }
   .ennoic-app[data-viewport-compact="true"] .hero .orb { display: none; }
   .ennoic-app .stage[data-chat-state="empty"] .composer { margin-top: auto; margin-bottom: 4px !important; }
   .ennoic-app .composer { gap: 8px; padding: 6px; align-items: flex-end; }
   .ennoic-app .composer textarea {
-    min-height: 44px;
-    height: 44px;
-    max-height: clamp(44px, calc(var(--app-visible-height, 100dvh) * .28), 128px);
-    padding: 10px 2px;
-    font-size: 16px;
+    min-height: var(--composer-control-size, 38px);
+    height: var(--composer-control-size, 38px);
+    max-height: clamp(var(--composer-control-size, 38px), calc(var(--app-visible-height, 100dvh) * .28), 128px);
+    padding: 6px 2px;
+    font-size: var(--composer-font-size, 15px);
     line-height: 1.45;
   }
-  .ennoic-app .composer .send { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .ennoic-app .composer textarea::placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ennoic-app .composer .send {
+    width: var(--composer-control-size, 38px);
+    min-width: var(--composer-control-size, 38px);
+    height: var(--composer-control-size, 38px);
+    min-height: var(--composer-control-size, 38px);
+  }
+  .ennoic-app #app-upgrade { border-radius: 15px; }
+  .ennoic-app #app-upgrade .upgrade-desktop-label { display: none; }
+  .ennoic-app #app-upgrade .upgrade-mobile-label { display: inline; }
   .ennoic-app .composer-hint { display: none; }
 }
 

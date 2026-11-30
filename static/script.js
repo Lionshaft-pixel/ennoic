@@ -1491,7 +1491,8 @@ function autoGrow() {
   const style = getComputedStyle(els.input);
   const minimum = parseFloat(style.minHeight) || 0;
   const maximum = parseFloat(style.maxHeight) || 200;
-  els.input.style.height = Math.max(minimum, Math.min(els.input.scrollHeight, maximum)) + "px";
+  const contentHeight = els.input.value ? els.input.scrollHeight : minimum;
+  els.input.style.height = Math.max(minimum, Math.min(contentHeight, maximum)) + "px";
 }
 
 els.input.addEventListener("input", () => { autoGrow(); updateSendButton(); });

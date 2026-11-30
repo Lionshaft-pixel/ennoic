@@ -453,6 +453,36 @@ def main():
                             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                             page.locator("#composer-input").fill("")
                             page.set_viewport_size({"width": width, "height": height})
+                            page.locator("#mobile-menu-toggle").click()
+                            page.locator("#new-chat").click()
+                            visual_state = page.evaluate("""() => {
+                              const hero = document.querySelector(".hero");
+                              const orb = hero.querySelector(".orb");
+                              const composer = document.querySelector(".composer");
+                              const input = document.getElementById("composer-input");
+                              const send = document.getElementById("send");
+                              const upgrade = document.getElementById("app-upgrade");
+                              return {
+                                heroOverflow: getComputedStyle(hero).overflow,
+                                orbVisible: getComputedStyle(orb).display !== "none",
+                                composerHeight: composer.getBoundingClientRect().height,
+                                inputHeight: input.getBoundingClientRect().height,
+                                sendHeight: send.getBoundingClientRect().height,
+                                desktopUpgrade: getComputedStyle(upgrade.querySelector(".upgrade-desktop-label")).display,
+                                mobileUpgrade: getComputedStyle(upgrade.querySelector(".upgrade-mobile-label")).display,
+                                mobileUpgradeText: upgrade.querySelector(".upgrade-mobile-label").textContent.trim(),
+                                upgradeRadius: getComputedStyle(upgrade).borderTopLeftRadius,
+                              };
+                            }""")
+                            assert visual_state["heroOverflow"] == "visible", visual_state
+                            assert visual_state["orbVisible"], visual_state
+                            assert visual_state["composerHeight"] <= 52, visual_state
+                            assert visual_state["inputHeight"] <= 38, visual_state
+                            assert visual_state["sendHeight"] <= 38, visual_state
+                            assert visual_state["desktopUpgrade"] == "none", visual_state
+                            assert visual_state["mobileUpgrade"] == "inline", visual_state
+                            assert visual_state["mobileUpgradeText"] == "Get Pro", visual_state
+                            assert visual_state["upgradeRadius"] == "15px", visual_state
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     page.screenshot(path=str(output / f"viewport-{width}.png"))
                 checks.append("360/390px mobile gestures, task/chat, memory, keyboard and task-editor interactions; 768px tablet; 941/1024px layout and overflow")

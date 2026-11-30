@@ -31,7 +31,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/workspace.css?v=personalized-dashboard-1">
-  <link rel="stylesheet" href="/static/mobile-responsive.css?v=mobile-dashboard-design-1">
+  <link rel="stylesheet" href="/static/mobile-responsive.css?v=mobile-dashboard-design-2">
   <link rel="stylesheet" href="/static/dashboard-desktop.css?v=personalized-dashboard-1">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/lib/marked.umd.js" defer></script>
@@ -39,7 +39,7 @@
   <script src="/static/i18n.js?v=personalized-dashboard-1" defer></script>
   <script src="/static/subscription-ui.js" defer></script>
   <script src="/static/task-state.js" defer></script>
-  <script src="/static/script.js?v=mobile-sidebar-swipe-1" defer></script>
+  <script src="/static/script.js?v=mobile-sidebar-swipe-2" defer></script>
   <script src="/static/app-viewport.js" defer></script>
 </head>
 <body>
@@ -105,7 +105,7 @@
         </nav>
         <button class="btn restore-tasks" id="restore-tasks" type="button" aria-controls="task-dashboard" aria-expanded="true" data-i18n="yourTasks">Your tasks</button>
         <span class="subscription-loading" id="app-entitlements-loading" role="status">Loading plan…</span>
-        <a class="btn primary" id="app-upgrade" href="/pricing" data-i18n="upgrade" hidden>Upgrade</a>
+        <a class="btn primary" id="app-upgrade" href="/pricing" hidden><span class="upgrade-desktop-label" data-i18n="upgrade">Upgrade</span><span class="upgrade-mobile-label" data-i18n="getPro">Get Pro</span></a>
         <button class="subscription-retry" id="app-entitlements-retry" type="button" hidden>Retry</button>
       </header>
 
