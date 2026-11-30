@@ -77,4 +77,4 @@ The APK, old-artifact backup, generated Gradle project, preview screenshots and 
 
 ## Conversation gestures
 
-On mobile, long-press a conversation to open its Rename, Pin/Unpin, and Delete menu; normal taps still open the conversation. A horizontal swipe across a conversation row can close the open sidebar, and the hamburger remains the fallback for opening it. Android may consume a swipe that begins at the extreme left edge as its native Back gesture before page JavaScript receives it. The web app does not block or override that system navigation, and no gesture-exclusion API is used.
+On mobile, long-press a conversation to open its Rename, Pin/Unpin, and Delete menu; normal taps still open the conversation. Rightward swipes starting within 48 CSS pixels of the left edge can open the sidebar, and horizontal swipes across conversation rows can close it. Android may consume gestures in its system-owned extreme-edge region before page JavaScript receives them; the web app does not block or override native Back, and no gesture-exclusion API is used. Use the hamburger when the OS claims the edge gesture.

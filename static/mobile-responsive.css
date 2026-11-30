@@ -2,7 +2,12 @@
 .upgrade-mobile-label { display: none; }
 .ennoic-app #app-upgrade,
 .ennoic-app #app-upgrade:hover,
-.ennoic-app #app-upgrade:active { border-radius: 999px; text-decoration: none; }
+.ennoic-app #app-upgrade:active,
+.ennoic-app #app-upgrade:focus-visible { border-radius: 999px; text-decoration: none; }
+
+@media (max-width: 940px) {
+  .ennoic-app #app-upgrade { min-height: 36px; padding-block: 4px; line-height: 1.2; }
+}
 
 /* Keep the scrollable conversation and composer on the same centered column.
    Workspace's desktop scroll rail uses a negative margin; reset that on tablets. */
@@ -154,6 +159,7 @@
     height: 44px;
     flex: none;
     place-items: center;
+    touch-action: pan-y pinch-zoom;
   }
   .sidebar-close .rail-icon { width: 19px; height: 19px; }
   .btn-new { min-height: 46px; }

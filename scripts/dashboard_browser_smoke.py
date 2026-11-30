@@ -67,7 +67,18 @@ def main():
             {"role": "assistant", "text": "Both are high priority now. The passport renewal stays under Overdue so it doesn’t get lost."},
         ])
         account_store.create_conversation(user["id"], "errands", "Weekly groceries and errands")
-        application.process_message_with_metadata = lambda *a, **k: {"reply": "Local AI transport test succeeded."}
+        assistant_reply = (
+            "Local AI transport test succeeded.\n\n"
+            "## Formatting check\n\n"
+            "A **bold phrase**, `inline code`, and [a link](https://example.test).\n\n"
+            "- First list item\n- Second list item\n\n"
+            "Inline math: \\(x^2\\) and $\\frac{1}{2}$.\n\n"
+            "\\[\n\\frac{a}{b}\n\\]\n\n"
+            "Chemical formula: \\(\\mathrm{H_2O}\\).\n\n"
+            "```python\nprint('safe code')\n```\n\n"
+            "<script>window.__qaInjected = true;</script>"
+        )
+        application.process_message_with_metadata = lambda *a, **k: {"reply": assistant_reply}
         application.ask_cloud_model = lambda *a, **k: json.dumps({"title": "Local Dashboard Review"})
         application.requests.sessions.Session.request = lambda *a, **k: (_ for _ in ()).throw(AssertionError("External server request blocked"))
         # QA-only comparison routes; no preview/debug route enters production.
@@ -342,6 +353,18 @@ def main():
                 page.locator("#composer-input").fill("Hello dashboard")
                 page.locator("#send").click()
                 expect(page.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
+                reply = page.locator(".message.assistant").last
+                expect(reply.locator("h2")).to_have_text("Formatting check")
+                expect(reply.locator("strong")).to_contain_text("bold phrase")
+                expect(reply.locator("p code")).to_have_text("inline code")
+                expect(reply.locator("ul li")).to_have_count(2)
+                expect(reply.locator('a[href="https://example.test"]')).to_have_count(1)
+                expect(reply.locator("pre code")).to_contain_text("print('safe code')")
+                expect(reply.locator(".katex")).to_have_count(4)
+                expect(reply.locator(".katex-display")).to_have_count(1)
+                assert page.evaluate("!!document.querySelector('link[href*=\"katex.min.css\"]')?.sheet")
+                expect(reply.locator("script")).to_have_count(0)
+                assert page.evaluate("window.__qaInjected === undefined")
                 expect(page.locator("#conversation-title")).to_have_text("Local Dashboard Review")
                 page.reload()
                 expect(page.locator(".message.assistant")).to_contain_text("Local AI transport test succeeded.")
@@ -382,13 +405,14 @@ def main():
                                 return prevented;
                               };
                               swipe([30, 200], [120, 203]);
-                              const outside = app.dataset.sidebar;
-                              swipe([8, 200], [10, 300]);
+                              const openedFromInset = app.dataset.sidebar;
+                              document.getElementById("mobile-menu-toggle").click();
+                              swipe([30, 200], [32, 300]);
                               const vertical = app.dataset.sidebar;
-                              fire("pointerdown", 8, 200);
-                              fire("pointercancel", 8, 200);
+                              fire("pointerdown", 30, 200);
+                              fire("pointercancel", 30, 200);
                               const cancelled = app.dataset.sidebar;
-                              const openPrevented = swipe([8, 200], [110, 203]);
+                              const openPrevented = swipe([30, 200], [110, 203]);
                               const opened = app.dataset.sidebar;
                               const newChat = document.getElementById("new-chat");
                               const button = newChat.getBoundingClientRect();
@@ -417,14 +441,14 @@ def main():
                               const closeStart = [bounds.left + bounds.width * .65, bounds.top + bounds.height * .65];
                               const closePrevented = swipe(closeStart, [closeStart[0] - 100, closeStart[1] + 3], sidebar);
                               return {
-                                outside, vertical, cancelled, opened, afterInteractive, afterInput, afterSelection,
+                                openedFromInset, vertical, cancelled, opened, afterInteractive, afterInput, afterSelection,
                                 closed: app.dataset.sidebar,
                                 closeStart, sidebarBounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
                                 prevented: [openPrevented, interactivePrevented, closePrevented],
                               };
                             }""")
                             assert all(gesture_states[key] == expected for key, expected in {
-                                "outside": "closed", "vertical": "closed", "cancelled": "closed",
+                                "openedFromInset": "open", "vertical": "closed", "cancelled": "closed",
                                 "opened": "open", "afterInteractive": "open", "afterInput": "open",
                                 "afterSelection": "open", "closed": "closed",
                             }.items()), gesture_states
@@ -451,6 +475,28 @@ def main():
                         page.locator("#show-chat-view").click()
                         expect(page.locator("#composer-input")).to_be_visible()
                         if width == 390:
+                            selection_state = page.evaluate("""() => {
+                              const reply = [...document.querySelectorAll(".message.assistant")]
+                                .find(message => message.textContent.includes("Formatting check"));
+                              const paragraph = [...(reply?.querySelectorAll("p") || [])]
+                                .find(item => item.textContent.includes("bold phrase"));
+                              if (!paragraph) throw Error("Formatted assistant paragraph missing");
+                              const range = document.createRange();
+                              range.selectNodeContents(paragraph);
+                              const selection = window.getSelection();
+                              selection.removeAllRanges();
+                              selection.addRange(range);
+                              const state = {
+                                text: selection.toString(),
+                                userSelect: getComputedStyle(reply).userSelect,
+                                webkitUserSelect: getComputedStyle(reply).webkitUserSelect,
+                              };
+                              selection.removeAllRanges();
+                              return state;
+                            }""")
+                            assert "bold phrase" in selection_state["text"]
+                            assert selection_state["userSelect"] == "text", selection_state
+                            assert selection_state["webkitUserSelect"] == "text", selection_state
                             page.locator("#composer-input").fill("Mobile keyboard check")
                             page.set_viewport_size({"width": width, "height": 420})
                             page.wait_for_timeout(100)
@@ -468,6 +514,11 @@ def main():
                               const input = document.getElementById("composer-input");
                               const send = document.getElementById("send");
                               const upgrade = document.getElementById("app-upgrade");
+                              const wasHidden = upgrade.hidden;
+                              upgrade.hidden = false;
+                              const upgradeStyle = getComputedStyle(upgrade);
+                              const upgradeHeight = upgrade.getBoundingClientRect().height;
+                              upgrade.hidden = wasHidden;
                               return {
                                 heroOverflow: getComputedStyle(hero).overflow,
                                 orbVisible: getComputedStyle(orb).display !== "none",
@@ -477,7 +528,9 @@ def main():
                                 desktopUpgrade: getComputedStyle(upgrade.querySelector(".upgrade-desktop-label")).display,
                                 mobileUpgrade: getComputedStyle(upgrade.querySelector(".upgrade-mobile-label")).display,
                                 mobileUpgradeText: upgrade.querySelector(".upgrade-mobile-label").textContent.trim(),
-                                upgradeRadius: getComputedStyle(upgrade).borderTopLeftRadius,
+                                upgradeRadius: upgradeStyle.borderTopLeftRadius,
+                                upgradeHeight,
+                                upgradeTextDecoration: upgradeStyle.textDecorationLine,
                               };
                             }""")
                             assert visual_state["heroOverflow"] == "visible", visual_state
@@ -489,6 +542,8 @@ def main():
                             assert visual_state["mobileUpgrade"] == "inline", visual_state
                             assert visual_state["mobileUpgradeText"] == "Get Pro", visual_state
                             assert visual_state["upgradeRadius"] == "999px", visual_state
+                            assert visual_state["upgradeHeight"] <= 36, visual_state
+                            assert visual_state["upgradeTextDecoration"] == "none", visual_state
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     page.screenshot(path=str(output / f"viewport-{width}.png"))
                 checks.append("360/390px mobile gestures, task/chat, memory, keyboard and task-editor interactions; 768px tablet; 941/1024px layout and overflow")

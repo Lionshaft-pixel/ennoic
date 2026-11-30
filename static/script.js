@@ -265,7 +265,12 @@ sidebarDivider.addEventListener("keydown", event => {
   const width = { ArrowLeft: size - 12, ArrowRight: size + 12, Home: 220, End: 360 }[event.key];
   if (width !== undefined) { event.preventDefault(); resizeSidebar(width, true); }
 });
-els.mobileToggle.addEventListener("click", () => {
+els.mobileToggle.addEventListener("click", (event) => {
+  if (suppressSidebarToggleClick && event.detail > 0) {
+    suppressSidebarToggleClick = false;
+    event.preventDefault();
+    return;
+  }
   const opening = !sidebarIsOpen();
   setSidebar(opening);
   if (opening) els.sidebarClose.focus();
@@ -280,8 +285,9 @@ els.sidebarBackdrop.addEventListener("click", () => {
 });
 let sidebarSwipe = null;
 let suppressSidebarRowClick = false;
-const sidebarSwipeEdge = 24;
-const sidebarSwipeDistance = 72;
+let suppressSidebarToggleClick = false;
+const sidebarSwipeEdge = 48;
+const sidebarSwipeDistance = 56;
 const swipeInteractiveSelector = "a, button, input, textarea, select, option, summary, label, [role='button'], [role='link'], [role='menuitem'], [role='tab'], [role='switch'], [role='checkbox'], [role='radio'], [role='slider'], [contenteditable='true'], [tabindex]:not([tabindex='-1'])";
 const hasTextSelection = () => window.getSelection()?.isCollapsed === false;
 document.addEventListener("pointerdown", (event) => {
@@ -296,8 +302,9 @@ document.addEventListener("pointerdown", (event) => {
     if (target.closest(swipeInteractiveSelector) && !historyItem) return;
     sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "close", historyItem };
   } else if (event.clientX <= sidebarSwipeEdge) {
-    if (target.closest(swipeInteractiveSelector)) return;
-    sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "open" };
+    const startedOnToggle = Boolean(target.closest("#mobile-menu-toggle"));
+    if (target.closest(swipeInteractiveSelector) && !startedOnToggle) return;
+    sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "open", startedOnToggle };
   }
 }, { passive: true });
 document.addEventListener("pointerup", (event) => {
@@ -309,6 +316,10 @@ document.addEventListener("pointerup", (event) => {
   if (!mobile.matches || hasTextSelection()
     || Math.abs(deltaX) < sidebarSwipeDistance || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) return;
 
+  if (gesture.startedOnToggle) {
+    suppressSidebarToggleClick = true;
+    window.setTimeout(() => { suppressSidebarToggleClick = false; }, 500);
+  }
   if (gesture.action === "open" && deltaX > 0 && !sidebarIsOpen()) {
     setSidebar(true);
     els.sidebarClose.focus();
@@ -1313,7 +1324,21 @@ function formatReply(text) {
     return fallback;
   }
 
-  const html = window.marked.parse(text, { gfm: true });
+  const mathExpressions = [];
+  const markdown = window.katex
+    ? text.replace(
+      /(```[\s\S]*?```|~~~[\s\S]*?~~~|`+[^`\n]*`+)|\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$|\\\(([\s\S]+?)\\\)|\$([^\s$](?:[^$\n]*?[^\s$])?)\$/g,
+      (match, code, bracket, displayDollar, parenthesized, inlineDollar) => {
+        if (code) return match;
+        const source = bracket ?? displayDollar ?? parenthesized ?? inlineDollar;
+        const display = bracket !== undefined || displayDollar !== undefined;
+        const token = `ENNOICMATH${mathExpressions.length}TOKEN`;
+        mathExpressions.push({ source, display, token, raw: match });
+        return token;
+      },
+    )
+    : text;
+  const html = window.marked.parse(markdown, { gfm: true });
   const fragment = window.DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     ALLOW_DATA_ATTR: false,
@@ -1321,6 +1346,44 @@ function formatReply(text) {
     FORBID_ATTR: ["style"],
     RETURN_DOM_FRAGMENT: true,
   });
+
+  if (mathExpressions.length) {
+    const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+    textNodes.forEach((textNode) => {
+      const sourceText = textNode.textContent;
+      const tokenPattern = /ENNOICMATH(\d+)TOKEN/g;
+      if (textNode.parentElement?.closest("code, pre")) {
+        textNode.textContent = sourceText.replace(tokenPattern, (token, index) => mathExpressions[Number(index)]?.raw || token);
+        return;
+      }
+      const replacement = document.createDocumentFragment();
+      let previousIndex = 0;
+      let match;
+      while ((match = tokenPattern.exec(sourceText))) {
+        replacement.append(document.createTextNode(sourceText.slice(previousIndex, match.index)));
+        const expression = mathExpressions[Number(match[1])];
+        if (expression) {
+          const rendered = document.createElement("span");
+          rendered.className = expression.display ? "math-display" : "math-inline";
+          window.katex.render(expression.source, rendered, {
+            displayMode: expression.display,
+            throwOnError: false,
+            trust: false,
+          });
+          replacement.append(rendered);
+        } else {
+          replacement.append(document.createTextNode(match[0]));
+        }
+        previousIndex = match.index + match[0].length;
+      }
+      if (previousIndex > 0) {
+        replacement.append(document.createTextNode(sourceText.slice(previousIndex)));
+        textNode.replaceWith(replacement);
+      }
+    });
+  }
 
   // The task handler already returns structured Markdown task lists. Present
   // those persisted replies as cards without inventing tasks or parsing AI prose.
