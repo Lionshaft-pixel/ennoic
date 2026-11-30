@@ -306,7 +306,7 @@ document.addEventListener("pointerdown", (event) => {
     if (target.closest(swipeInteractiveSelector) && !startedOnToggle) return;
     sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "open", startedOnToggle };
   }
-}, { passive: true });
+}, { passive: true, capture: true });
 document.addEventListener("pointerup", (event) => {
   if (!sidebarSwipe || event.pointerId !== sidebarSwipe.id) return;
   const gesture = sidebarSwipe;
@@ -331,10 +331,10 @@ document.addEventListener("pointerup", (event) => {
     setSidebar(false);
     els.mobileToggle.focus();
   }
-}, { passive: true });
+}, { passive: true, capture: true });
 document.addEventListener("pointercancel", (event) => {
   if (sidebarSwipe?.id === event.pointerId) sidebarSwipe = null;
-}, { passive: true });
+}, { passive: true, capture: true });
 window.addEventListener("blur", () => { sidebarSwipe = null; });
 mobile.addEventListener("change", () => {
   sidebarPinned = false;

@@ -6,7 +6,15 @@
 .ennoic-app #app-upgrade:focus-visible { border-radius: 999px; text-decoration: none; }
 
 @media (max-width: 940px) {
-  .ennoic-app #app-upgrade { min-height: 36px; padding-block: 4px; line-height: 1.2; }
+  .ennoic-app #app-upgrade {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding-block: 4px;
+    line-height: 1.2;
+    text-align: center;
+  }
 }
 
 /* Keep the scrollable conversation and composer on the same centered column.
@@ -78,6 +86,15 @@
 
   .ennoic-app > .rail { display: none; }
   .ennoic-app > .main { min-height: 0; flex: 1; }
+  .ennoic-app > .main,
+  .ennoic-app > .sidebar,
+  .ennoic-app .history,
+  .ennoic-app .thread,
+  .ennoic-app .workspace-grid,
+  .ennoic-app .task-dashboard,
+  .ennoic-app .task-list {
+    touch-action: pan-y pinch-zoom;
+  }
   .top {
     height: calc(60px + env(safe-area-inset-top));
     min-height: calc(60px + env(safe-area-inset-top));

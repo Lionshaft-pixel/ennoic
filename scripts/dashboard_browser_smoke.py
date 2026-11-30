@@ -29,6 +29,23 @@ class QuietHandler(WSGIRequestHandler):
         pass
 
 
+def dispatch_touch_swipe(session, start, end):
+    session.send("Input.dispatchTouchEvent", {
+        "type": "touchStart",
+        "touchPoints": [{"x": start[0], "y": start[1], "id": 1}],
+    })
+    for fraction in (1 / 3, 2 / 3, 1):
+        point = [
+            start[index] + (end[index] - start[index]) * fraction
+            for index in range(2)
+        ]
+        session.send("Input.dispatchTouchEvent", {
+            "type": "touchMove",
+            "touchPoints": [{"x": point[0], "y": point[1], "id": 1}],
+        })
+    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+
 def main():
     dotenv.load_dotenv = lambda *args, **kwargs: False
     for key in list(os.environ):
@@ -459,6 +476,82 @@ def main():
                             expect(page.locator("#memory-dialog")).to_be_visible()
                             page.keyboard.press("Escape")
                             page.locator("#sidebar-close").click()
+                            touch_session = context.new_cdp_session(page)
+                            try:
+                                touch_session.send("Emulation.setTouchEmulationEnabled", {
+                                    "enabled": True,
+                                    "configuration": "mobile",
+                                })
+                                page.evaluate("""() => {
+                                  window.__mobileSwipePointerEvents = [];
+                                  for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+                                    document.addEventListener(type, event => {
+                                      if (event.pointerType === "touch") {
+                                        window.__mobileSwipePointerEvents.push(type);
+                                      }
+                                    }, true);
+                                  }
+                                }""")
+                                surfaces = page.evaluate("""() => ({
+                                  thread: getComputedStyle(document.querySelector(".thread")).touchAction,
+                                  history: getComputedStyle(document.querySelector(".history")).touchAction,
+                                  tasks: getComputedStyle(document.querySelector(".task-list")).touchAction,
+                                  upgrade: (() => {
+                                    const button = document.querySelector("#app-upgrade");
+                                    const label = button.querySelector(".upgrade-mobile-label");
+                                    const buttonRect = button.getBoundingClientRect();
+                                    const labelRect = label.getBoundingClientRect();
+                                    return {
+                                      display: getComputedStyle(button).display,
+                                      alignItems: getComputedStyle(button).alignItems,
+                                      justifyContent: getComputedStyle(button).justifyContent,
+                                      radius: getComputedStyle(button).borderRadius,
+                                      decoration: getComputedStyle(button).textDecorationLine,
+                                      verticalOffset: Math.abs(
+                                        (buttonRect.top + buttonRect.height / 2)
+                                        - (labelRect.top + labelRect.height / 2)
+                                      ),
+                                    };
+                                  })(),
+                                })""")
+                                assert surfaces["thread"] == "pan-y pinch-zoom", surfaces
+                                assert surfaces["history"] == "pan-y pinch-zoom", surfaces
+                                assert surfaces["tasks"] == "pan-y pinch-zoom", surfaces
+                                expect(page.locator("#app-upgrade")).to_be_visible()
+                                assert surfaces["upgrade"]["display"] == "flex", surfaces
+                                assert surfaces["upgrade"]["alignItems"] == "center", surfaces
+                                assert surfaces["upgrade"]["justifyContent"] == "center", surfaces
+                                assert surfaces["upgrade"]["decoration"] == "none", surfaces
+                                assert surfaces["upgrade"]["verticalOffset"] <= 1, surfaces
+
+                                dispatch_touch_swipe(touch_session, (30, 200), (120, 203))
+                                expect(page.locator("#app")).to_have_attribute("data-sidebar", "open")
+                                history_item = page.locator("#sidebar .history-item").first
+                                expect(history_item).to_be_visible()
+                                page.wait_for_timeout(220)
+                                item_bounds = history_item.bounding_box()
+                                assert item_bounds, "Conversation row was not visible after opening the sidebar."
+                                close_start = (
+                                    item_bounds["x"] + item_bounds["width"] * .65,
+                                    item_bounds["y"] + item_bounds["height"] / 2,
+                                )
+                                dispatch_touch_swipe(
+                                    touch_session,
+                                    close_start,
+                                    (close_start[0] - 100, close_start[1] + 2),
+                                )
+                                expect(page.locator("#app")).to_have_attribute("data-sidebar", "closed")
+                                touch_events = page.evaluate("window.__mobileSwipePointerEvents")
+                                assert touch_events.count("pointerdown") == 2, touch_events
+                                assert touch_events.count("pointerup") == 2, touch_events
+                                assert "pointercancel" not in touch_events, touch_events
+                                checks.append(
+                                    "CDP-delivered mobile touch swipes open/close the sidebar with vertical scrolling preserved"
+                                )
+                            finally:
+                                touch_session.send("Emulation.setTouchEmulationEnabled", {"enabled": False})
+                                touch_session.detach()
+                                page.evaluate("window.getSelection()?.removeAllRanges()")
                         page.locator("#show-tasks-view").click()
                         expect(page.locator("#task-dashboard")).to_be_visible()
                         assert page.locator("#app").get_attribute("data-task-panel") == "closed"
@@ -539,7 +632,7 @@ def main():
                             assert visual_state["inputHeight"] <= 38, visual_state
                             assert visual_state["sendHeight"] <= 38, visual_state
                             assert visual_state["desktopUpgrade"] == "none", visual_state
-                            assert visual_state["mobileUpgrade"] == "inline", visual_state
+                            assert visual_state["mobileUpgrade"] == "block", visual_state
                             assert visual_state["mobileUpgradeText"] == "Get Pro", visual_state
                             assert visual_state["upgradeRadius"] == "999px", visual_state
                             assert visual_state["upgradeHeight"] <= 36, visual_state
