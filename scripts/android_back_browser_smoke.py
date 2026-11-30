@@ -24,6 +24,15 @@ from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server, WSGIRequestHandler
 
 
+def long_press_conversation(page, locator):
+    bounds = locator.bounding_box()
+    assert bounds is not None
+    point = {"clientX": bounds["x"] + bounds["width"] / 2, "clientY": bounds["y"] + bounds["height"] / 2}
+    locator.dispatch_event("pointerdown", {**point, "pointerId": 1, "pointerType": "touch", "isPrimary": True})
+    page.wait_for_timeout(600)
+    locator.dispatch_event("pointerup", {**point, "pointerId": 1, "pointerType": "touch", "isPrimary": True})
+
+
 # QA instrumentation captures the real bridge listener before application code
 # loads. Browser messages remain unmodified: only this harness invokes that
 # captured listener with the native source=null shape (unforgeable by web JS).
@@ -207,7 +216,7 @@ def main():
                 page.locator("#send").click()
                 expect(page.locator("#messages")).to_contain_text("Local Back test reply.")
                 page.locator("#mobile-menu-toggle").click()
-                page.locator(".conversation-menu-trigger").first.click()
+                long_press_conversation(page, page.locator(".history-item").first)
                 expect(page.locator(".conversation-menu:not([hidden])")).to_be_visible()
                 press_back(page)
                 expect(page.locator(".conversation-menu:not([hidden])")).to_have_count(0)
@@ -249,7 +258,7 @@ def main():
                 results["dialogs"] = "native task dialog and shared confirmation each dismiss alone without navigation or exit arm"
 
                 page.locator("#mobile-menu-toggle").click()
-                page.locator("#mobile-open-settings").click()
+                page.locator("#open-settings").click()
                 expect(page).to_have_url(origin + "/settings")
                 attach(page)
                 page.locator('[data-section="profile"]').click()

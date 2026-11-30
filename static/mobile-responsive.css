@@ -1,5 +1,8 @@
 /* Responsive-only overrides. These rules intentionally do not affect desktop layouts. */
 .upgrade-mobile-label { display: none; }
+.ennoic-app #app-upgrade,
+.ennoic-app #app-upgrade:hover,
+.ennoic-app #app-upgrade:active { border-radius: 999px; text-decoration: none; }
 
 /* Keep the scrollable conversation and composer on the same centered column.
    Workspace's desktop scroll rail uses a negative margin; reset that on tablets. */
@@ -157,19 +160,34 @@
   .search { min-height: 46px; font-size: 16px; }
   .history { margin-top: 14px; }
   .history-item { min-height: 44px; }
-  .conversation-menu-trigger { width: 44px; height: 44px; opacity: 1; }
-  .account-menu-user { margin-top: 14px; padding-top: 14px; }
-  .mobile-settings {
-    display: flex;
-    min-height: 46px;
-    align-items: center;
-    margin-top: 8px;
-    padding: 0 12px;
-    border: 1px solid var(--border);
-    border-radius: 11px;
-    background: var(--panel);
-    text-align: left;
+  .conversation-menu-wrap { width: 44px; }
+  .ennoic-app .conversation-menu-trigger {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
   }
+  .ennoic-app .conversation-menu-trigger:focus-visible {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: 44px;
+    height: 44px;
+    clip-path: none;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+  .history-row.is-long-pressing .history-item,
+  .history-row.is-long-pressed .history-item { background: var(--hover); }
+  .account-menu-user { margin-top: 14px; padding-top: 14px; }
   .backdrop {
     position: fixed;
     z-index: 30;
@@ -301,7 +319,6 @@
     height: var(--composer-control-size, 38px);
     min-height: var(--composer-control-size, 38px);
   }
-  .ennoic-app #app-upgrade { border-radius: 15px; }
   .ennoic-app #app-upgrade .upgrade-desktop-label { display: none; }
   .ennoic-app #app-upgrade .upgrade-mobile-label { display: inline; }
   .ennoic-app .composer-hint { display: none; }

@@ -66,12 +66,12 @@ button:disabled { cursor: not-allowed; }
 .history { flex: 1; min-height: 0; margin-top: 22px; overflow-y: auto; }
 .history-title { margin: 0 0 7px; padding: 0 10px; color: var(--muted); font-size: 0.75rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
 .history ul { margin: 0; padding: 0; list-style: none; }
-.history-row { position: relative; display: flex; min-width: 0; align-items: center; gap: 2px; }
-.history-item { flex: 1; display: flex; min-width: 0; align-items: center; gap: 7px; overflow: hidden; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; text-align: left; white-space: nowrap; }
-.history-item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.history-row { position: relative; display: block; min-width: 0; }
+.history-item { width: 100%; display: flex; min-width: 0; align-items: center; gap: 7px; overflow: hidden; padding: 8px 44px 8px 10px; border: 0; border-radius: 9px; background: transparent; text-align: left; white-space: nowrap; }
+.history-item-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .history-item[aria-current] { background: var(--hover); font-weight: 600; }
 .pinned-indicator { flex: none; color: var(--muted); font-size: 0.66rem; font-weight: 500; }
-.conversation-menu-wrap { position: relative; flex: none; }
+.conversation-menu-wrap { position: absolute; top: 0; right: 3px; bottom: 0; display: flex; flex: none; align-items: center; }
 .conversation-menu-trigger { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 1.25rem; line-height: 1; opacity: 0; }
 .history-row:hover .conversation-menu-trigger, .history-row:focus-within .conversation-menu-trigger, .conversation-menu-trigger[aria-expanded="true"] { opacity: 1; }
 .conversation-menu-trigger:hover, .conversation-menu-trigger[aria-expanded="true"] { background: var(--hover); color: var(--text); }
@@ -166,7 +166,8 @@ button:disabled { cursor: not-allowed; }
 .messages { width: 100%; max-width: 700px; margin: 0 auto; padding: 18px 0 24px; display: flex; flex-direction: column; gap: 21px; }
 .messages:empty { display: none; }
 .message { max-width: 100%; overflow-wrap: anywhere; }
-.message.user { align-self: flex-end; max-width: 86%; padding: 10px 14px; border-radius: 18px 18px 5px 18px; background: var(--surface); white-space: pre-wrap; }
+.message.user { align-self: flex-end; max-width: 86%; padding: 10px 14px; border-radius: 18px 18px 5px 18px; background: var(--surface); white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+.message.assistant { user-select: none; -webkit-user-select: none; }
 .message.assistant > :first-child { margin-top: 0; }
 .message.assistant > :last-child { margin-bottom: 0; }
 .message.assistant p { margin: 0 0 11px; }

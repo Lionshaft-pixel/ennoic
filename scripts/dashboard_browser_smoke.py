@@ -101,7 +101,7 @@ def main():
                 page.get_by_role("button", name="Continue", exact=True).click()
                 page.wait_for_selector("#app")
                 expect(page.locator("#task-status")).to_contain_text("3 tasks")
-                expect(page.locator("#dashboard-account-name")).to_have_text("My Account")
+                expect(page.locator("#open-settings")).to_have_text("My Account")
                 expect(page.locator(".dashboard-avatar")).to_have_text("M")
                 expect(page.locator(".account-menu-user")).not_to_contain_text(user["email"])
                 assert page.evaluate(
@@ -277,6 +277,12 @@ def main():
                 checks.append("keyboard/pointer panel resizing, collapse and restore")
                 row = page.locator('[data-conversation-id="errands"]')
                 row.hover()
+                row_bounds = row.bounding_box()
+                trigger_bounds = row.locator(".conversation-menu-trigger").bounding_box()
+                title_bounds = row.locator(".history-item-title").bounding_box()
+                assert trigger_bounds["x"] >= row_bounds["x"]
+                assert trigger_bounds["x"] + trigger_bounds["width"] <= row_bounds["x"] + row_bounds["width"]
+                assert title_bounds["x"] + title_bounds["width"] <= trigger_bounds["x"]
                 row.locator(".conversation-menu-trigger").click()
                 row.get_by_role("menuitem", name="Rename", exact=True).click()
                 row.locator(".conversation-rename input").fill("Renamed errands")
@@ -482,7 +488,7 @@ def main():
                             assert visual_state["desktopUpgrade"] == "none", visual_state
                             assert visual_state["mobileUpgrade"] == "inline", visual_state
                             assert visual_state["mobileUpgradeText"] == "Get Pro", visual_state
-                            assert visual_state["upgradeRadius"] == "15px", visual_state
+                            assert visual_state["upgradeRadius"] == "999px", visual_state
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     page.screenshot(path=str(output / f"viewport-{width}.png"))
                 checks.append("360/390px mobile gestures, task/chat, memory, keyboard and task-editor interactions; 768px tablet; 941/1024px layout and overflow")
@@ -516,7 +522,7 @@ def main():
                 expect(page.locator("#task-dashboard")).not_to_be_visible()
                 assert page.locator("#app").get_attribute("data-task-panel") == "closed"
                 page.locator("#restore-tasks").click()
-                expect(page.locator("#dashboard-account-name")).to_have_text("Dashboard Friend")
+                expect(page.locator("#open-settings")).to_have_text("Dashboard Friend")
                 expect(page.locator(".dashboard-avatar")).to_have_text("D")
                 expect(page.locator("#greeting")).to_contain_text("Dashboard Friend")
                 page.evaluate("""() => {

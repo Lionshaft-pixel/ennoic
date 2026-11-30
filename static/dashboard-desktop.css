@@ -39,11 +39,9 @@
   .app[data-sidebar="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
   .ennoic-app > .rail, .rail-end { display: contents; }
   .rail .avatar { display: none; }
-  #toggle-sidebar, #open-settings { position: absolute; z-index: 26; left: calc(var(--conversation-sidebar-width) - 44px); width: 30px; height: 30px; }
+  #toggle-sidebar { position: absolute; z-index: 26; left: calc(var(--conversation-sidebar-width) - 44px); width: 30px; height: 30px; }
   #toggle-sidebar { top: 16px; }
-  #open-settings { bottom: 20px; }
   .app[data-sidebar="closed"] #toggle-sidebar { left: 14px; }
-  .app[data-sidebar="closed"] #open-settings { display: none; }
   .sidebar {
     grid-column: 1; grid-row: 1; width: var(--conversation-sidebar-width); padding: 14px 12px;
     background: var(--sidebar); border-right: 1px solid var(--border);
@@ -68,6 +66,7 @@
   .chats-heading { margin-top: 16px; font-size: 11.5px; font-weight: 400; letter-spacing: 0; text-transform: none; }
   .history-item { color: var(--muted); font-size: 14px; }
   .history-item[aria-current] { color: var(--text); }
+  .ennoic-app .conversation-menu-trigger { opacity: 1; }
   .account-menu-user { gap: 10px; margin-top: 8px; padding: 12px 32px 4px 8px; min-height: 50px; }
   .dashboard-avatar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg,#4a34b8,#7c62f5); color: white; font-size: 12px; }
   .account-menu-user .account-name { flex: 1; font-size: 12px; color: var(--text); }

@@ -61,6 +61,15 @@ def confirmation(page):
     return modal
 
 
+def long_press_conversation(page, locator):
+    bounds = locator.bounding_box()
+    assert bounds is not None
+    point = {"clientX": bounds["x"] + bounds["width"] / 2, "clientY": bounds["y"] + bounds["height"] / 2}
+    locator.dispatch_event("pointerdown", {**point, "pointerId": 1, "pointerType": "touch", "isPrimary": True})
+    page.wait_for_timeout(600)
+    locator.dispatch_event("pointerup", {**point, "pointerId": 1, "pointerType": "touch", "isPrimary": True})
+
+
 class QuietHandler(WSGIRequestHandler):
     def log(self, *args, **kwargs):
         pass
@@ -434,12 +443,12 @@ def main():
                 if app_page.locator("#app").get_attribute("data-sidebar") != "open":
                     app_page.locator("#mobile-menu-toggle").click()
                 history = app_page.locator(".history-row").filter(has_text="Second conversation history test")
-                history.locator(".conversation-menu-trigger").click()
+                long_press_conversation(app_page, history.locator(".history-item"))
                 history.get_by_role("menuitem", name="Delete", exact=True).click()
                 modal = confirmation(app_page)
                 modal.locator("[data-confirmation-cancel]").click()
                 expect(app_page.locator(".history-item")).to_have_count(2)
-                history.locator(".conversation-menu-trigger").click()
+                long_press_conversation(app_page, history.locator(".history-item"))
                 history.get_by_role("menuitem", name="Delete", exact=True).click()
                 confirmation(app_page).locator("[data-confirmation-accept]").click()
                 expect(app_page.locator(".history-item")).to_have_count(1)

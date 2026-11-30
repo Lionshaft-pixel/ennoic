@@ -74,3 +74,7 @@ Production browser network emulation rendered the cached offline page and succes
 | Documentation | Added this report and `docs/MOBILE_CHECKOUT_REVIEW.md`; modified `docs/PWA.md`, `android/README.md` |
 
 The APK, old-artifact backup, generated Gradle project, preview screenshots and QA logs are local ignored outputs. `.env`, signing keys, pricing configuration, database schemas and AI prompts were not edited.
+
+## Conversation gestures
+
+On mobile, long-press a conversation to open its Rename, Pin/Unpin, and Delete menu; normal taps still open the conversation. A horizontal swipe across a conversation row can close the open sidebar, and the hamburger remains the fallback for opening it. Android may consume a swipe that begins at the extreme left edge as its native Back gesture before page JavaScript receives it. The web app does not block or override that system navigation, and no gesture-exclusion API is used.

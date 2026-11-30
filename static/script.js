@@ -17,7 +17,7 @@ const els = {
   app: $("app"), sidebar: $("sidebar"), toggle: $("toggle-sidebar"),
   mobileToggle: $("mobile-menu-toggle"), sidebarBackdrop: $("sidebar-backdrop"),
   sidebarClose: $("sidebar-close"), main: document.querySelector(".main"),
-  mobileSettings: $("mobile-open-settings"), mobileViewSwitch: document.querySelector(".mobile-view-switch"),
+  mobileViewSwitch: document.querySelector(".mobile-view-switch"),
   mobileChat: $("show-chat-view"), mobileTasks: $("show-tasks-view"),
   chatPanel: $("chat-panel"),
   taskDashboard: $("task-dashboard"), collapseTasks: $("collapse-tasks"), restoreTasks: $("restore-tasks"),
@@ -25,7 +25,7 @@ const els = {
   newChat: $("new-chat"), search: $("search"), list: $("history-list"), listEmpty: $("history-empty"),
   historyStatus: $("history-status"),
   thread: $("thread"), stage: $("stage"), greeting: $("greeting"), empty: $("empty-state"), messages: $("messages"),
-  starter: $("conversation-starter"), accountName: $("dashboard-account-name"),
+  starter: $("conversation-starter"), accountName: $("open-settings"),
   avatars: [...document.querySelectorAll(".rail .avatar, .dashboard-avatar")],
   form: $("composer"), input: $("composer-input"), send: $("send"),
   openSettings: $("open-settings"),
@@ -190,7 +190,7 @@ function setSidebar(open) {
   }
 }
 function updateResponsiveControls() {
-  [els.mobileToggle, els.mobileViewSwitch, els.sidebarClose, els.mobileSettings]
+  [els.mobileToggle, els.mobileViewSwitch, els.sidebarClose]
     .forEach((control) => { control.hidden = !mobile.matches; });
   $("sidebar-divider").hidden = mobile.matches;
 }
@@ -279,6 +279,7 @@ els.sidebarBackdrop.addEventListener("click", () => {
   els.mobileToggle.focus();
 });
 let sidebarSwipe = null;
+let suppressSidebarRowClick = false;
 const sidebarSwipeEdge = 24;
 const sidebarSwipeDistance = 72;
 const swipeInteractiveSelector = "a, button, input, textarea, select, option, summary, label, [role='button'], [role='link'], [role='menuitem'], [role='tab'], [role='switch'], [role='checkbox'], [role='radio'], [role='slider'], [contenteditable='true'], [tabindex]:not([tabindex='-1'])";
@@ -286,13 +287,16 @@ const hasTextSelection = () => window.getSelection()?.isCollapsed === false;
 document.addEventListener("pointerdown", (event) => {
   if (!mobile.matches || event.pointerType !== "touch" || !event.isPrimary || sidebarSwipe || hasTextSelection()) return;
   const target = event.target instanceof Element ? event.target : null;
-  if (!target || target.closest(swipeInteractiveSelector)) return;
+  if (!target) return;
 
   if (sidebarIsOpen()) {
     const bounds = els.sidebar.getBoundingClientRect();
     if (event.clientX < bounds.left || event.clientX > bounds.right) return;
-    sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "close" };
+    const historyItem = target.closest(".history-item");
+    if (target.closest(swipeInteractiveSelector) && !historyItem) return;
+    sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "close", historyItem };
   } else if (event.clientX <= sidebarSwipeEdge) {
+    if (target.closest(swipeInteractiveSelector)) return;
     sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "open" };
   }
 }, { passive: true });
@@ -300,16 +304,19 @@ document.addEventListener("pointerup", (event) => {
   if (!sidebarSwipe || event.pointerId !== sidebarSwipe.id) return;
   const gesture = sidebarSwipe;
   sidebarSwipe = null;
-  const target = event.target instanceof Element ? event.target : null;
   const deltaX = event.clientX - gesture.x;
   const deltaY = event.clientY - gesture.y;
-  if (!mobile.matches || !target || target.closest(swipeInteractiveSelector) || hasTextSelection()
+  if (!mobile.matches || hasTextSelection()
     || Math.abs(deltaX) < sidebarSwipeDistance || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) return;
 
   if (gesture.action === "open" && deltaX > 0 && !sidebarIsOpen()) {
     setSidebar(true);
     els.sidebarClose.focus();
   } else if (gesture.action === "close" && deltaX < 0 && sidebarIsOpen()) {
+    if (gesture.historyItem) {
+      suppressSidebarRowClick = true;
+      window.setTimeout(() => { suppressSidebarRowClick = false; }, 500);
+    }
     setSidebar(false);
     els.mobileToggle.focus();
   }
@@ -374,7 +381,6 @@ function openSettings(event) {
   window.EnnoicNavigation?.start(event.currentTarget);
   window.location.assign("/settings");
 }
-els.mobileSettings.addEventListener("click", openSettings);
 
 function setTaskPanelOpen(open, persist = true) {
   els.app.dataset.taskPanel = open ? "open" : "closed";
@@ -583,6 +589,22 @@ function updateHistoryTitleFades() {
 }
 window.addEventListener("resize", updateHistoryTitleFades);
 document.fonts?.ready.then(updateHistoryTitleFades);
+let conversationLongPress = null;
+function cancelConversationLongPress(pointerId = null) {
+  if (!conversationLongPress || (pointerId !== null && conversationLongPress.id !== pointerId)) return;
+  window.clearTimeout(conversationLongPress.timer);
+  conversationLongPress.row.classList.remove("is-long-pressing", "is-long-pressed");
+  conversationLongPress = null;
+}
+document.addEventListener("pointermove", (event) => {
+  if (!conversationLongPress || conversationLongPress.id !== event.pointerId) return;
+  if (Math.hypot(event.clientX - conversationLongPress.x, event.clientY - conversationLongPress.y) > 10) {
+    cancelConversationLongPress(event.pointerId);
+  }
+}, { passive: true });
+document.addEventListener("pointerup", (event) => cancelConversationLongPress(event.pointerId), { passive: true });
+document.addEventListener("pointercancel", (event) => cancelConversationLongPress(event.pointerId), { passive: true });
+
 function renderHistory() {
   historyTitleObserver?.disconnect();
   $("conversation-title").textContent = activeConversation()?.title || t("newConversation");
@@ -597,13 +619,21 @@ function renderHistory() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "history-item";
+    let longPressHandled = false;
     const title = document.createElement("span");
     title.className = "history-item-title";
     title.textContent = c.title;
     btn.title = c.title;
     btn.append(title);
     if (c.id === activeId) btn.setAttribute("aria-current", "true");
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", (event) => {
+      if (longPressHandled || (suppressSidebarRowClick && event.detail > 0)) {
+        longPressHandled = false;
+        suppressSidebarRowClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       const previousActiveId = activeId;
       activeId = c.id;
       if (!saveConversations()) {
@@ -620,6 +650,24 @@ function renderHistory() {
       }
       if (mobile.matches) setSidebar(false);
     });
+    btn.addEventListener("pointerdown", (event) => {
+      if (!mobile.matches || event.pointerType !== "touch" || !event.isPrimary || hasTextSelection()) return;
+      cancelConversationLongPress();
+      li.classList.add("is-long-pressing");
+      conversationLongPress = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        row: li,
+        timer: window.setTimeout(() => {
+          if (!conversationLongPress || conversationLongPress.id !== event.pointerId || !li.isConnected) return;
+          li.classList.remove("is-long-pressing");
+          li.classList.add("is-long-pressed");
+          longPressHandled = true;
+          li.querySelector(".conversation-menu-trigger")?.click();
+        }, 520),
+      };
+    }, { passive: true });
     li.append(btn);
     if (c.pinned) {
       const pin = document.createElement("span");
