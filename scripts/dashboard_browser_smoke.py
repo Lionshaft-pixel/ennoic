@@ -357,6 +357,72 @@ def main():
                     page.set_viewport_size({"width": width, "height": height})
                     if width <= 940:
                         if width == 390:
+                            gesture_states = page.evaluate("""() => {
+                              const app = document.getElementById("app");
+                              const sidebar = document.getElementById("sidebar");
+                              const fire = (type, x, y, target = document.elementFromPoint(x, y)) => {
+                                const event = new PointerEvent(type, {
+                                  bubbles: true, cancelable: true, pointerId: 31,
+                                  pointerType: "touch", isPrimary: true,
+                                  clientX: x, clientY: y, button: 0,
+                                  buttons: type === "pointerdown" ? 1 : 0,
+                                });
+                                target.dispatchEvent(event);
+                                return event.defaultPrevented;
+                              };
+                              const swipe = (start, end, target) => {
+                                const prevented = fire("pointerdown", ...start, target);
+                                fire("pointerup", ...end, target || document.elementFromPoint(...end));
+                                return prevented;
+                              };
+                              swipe([30, 200], [120, 203]);
+                              const outside = app.dataset.sidebar;
+                              swipe([8, 200], [10, 300]);
+                              const vertical = app.dataset.sidebar;
+                              fire("pointerdown", 8, 200);
+                              fire("pointercancel", 8, 200);
+                              const cancelled = app.dataset.sidebar;
+                              const openPrevented = swipe([8, 200], [110, 203]);
+                              const opened = app.dataset.sidebar;
+                              const newChat = document.getElementById("new-chat");
+                              const button = newChat.getBoundingClientRect();
+                              const interactivePrevented = swipe(
+                                [button.x + button.width / 2, button.y + button.height / 2],
+                                [button.x + button.width / 2 - 100, button.y + button.height / 2],
+                                newChat,
+                              );
+                              const afterInteractive = app.dataset.sidebar;
+                              const search = document.getElementById("search");
+                              const searchBounds = search.getBoundingClientRect();
+                              swipe(
+                                [searchBounds.x + 20, searchBounds.y + searchBounds.height / 2],
+                                [searchBounds.x - 80, searchBounds.y + searchBounds.height / 2],
+                                search,
+                              );
+                              const afterInput = app.dataset.sidebar;
+                              window.getSelection()?.removeAllRanges();
+                              const range = document.createRange();
+                              range.selectNodeContents(sidebar.querySelector(".sidebar-brand"));
+                              window.getSelection()?.addRange(range);
+                              swipe([200, 300], [100, 303], sidebar);
+                              const afterSelection = app.dataset.sidebar;
+                              window.getSelection()?.removeAllRanges();
+                              const bounds = sidebar.getBoundingClientRect();
+                              const closeStart = [bounds.left + bounds.width * .65, bounds.top + bounds.height * .65];
+                              const closePrevented = swipe(closeStart, [closeStart[0] - 100, closeStart[1] + 3], sidebar);
+                              return {
+                                outside, vertical, cancelled, opened, afterInteractive, afterInput, afterSelection,
+                                closed: app.dataset.sidebar,
+                                closeStart, sidebarBounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
+                                prevented: [openPrevented, interactivePrevented, closePrevented],
+                              };
+                            }""")
+                            assert all(gesture_states[key] == expected for key, expected in {
+                                "outside": "closed", "vertical": "closed", "cancelled": "closed",
+                                "opened": "open", "afterInteractive": "open", "afterInput": "open",
+                                "afterSelection": "open", "closed": "closed",
+                            }.items()), gesture_states
+                            assert gesture_states["prevented"] == [False, False, False], gesture_states
                             page.locator("#mobile-menu-toggle").click()
                             expect(page.locator("#open-memory")).to_be_visible()
                             page.locator("#open-memory").click()
@@ -389,7 +455,7 @@ def main():
                             page.set_viewport_size({"width": width, "height": height})
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     page.screenshot(path=str(output / f"viewport-{width}.png"))
-                checks.append("360/390px mobile task/chat, memory, keyboard and task-editor interactions; 768px tablet; 941/1024px layout and overflow")
+                checks.append("360/390px mobile gestures, task/chat, memory, keyboard and task-editor interactions; 768px tablet; 941/1024px layout and overflow")
                 page.set_viewport_size({"width": 1440, "height": 900})
                 page.locator("#restore-tasks").click()
                 if page.locator("#app").get_attribute("data-sidebar") == "closed":

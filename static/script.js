@@ -278,6 +278,46 @@ els.sidebarBackdrop.addEventListener("click", () => {
   setSidebar(false);
   els.mobileToggle.focus();
 });
+let sidebarSwipe = null;
+const sidebarSwipeEdge = 24;
+const sidebarSwipeDistance = 72;
+const swipeInteractiveSelector = "a, button, input, textarea, select, option, summary, label, [role='button'], [role='link'], [role='menuitem'], [role='tab'], [role='switch'], [role='checkbox'], [role='radio'], [role='slider'], [contenteditable='true'], [tabindex]:not([tabindex='-1'])";
+const hasTextSelection = () => window.getSelection()?.isCollapsed === false;
+document.addEventListener("pointerdown", (event) => {
+  if (!mobile.matches || event.pointerType !== "touch" || !event.isPrimary || sidebarSwipe || hasTextSelection()) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target || target.closest(swipeInteractiveSelector)) return;
+
+  if (sidebarIsOpen()) {
+    const bounds = els.sidebar.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right) return;
+    sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "close" };
+  } else if (event.clientX <= sidebarSwipeEdge) {
+    sidebarSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, action: "open" };
+  }
+}, { passive: true });
+document.addEventListener("pointerup", (event) => {
+  if (!sidebarSwipe || event.pointerId !== sidebarSwipe.id) return;
+  const gesture = sidebarSwipe;
+  sidebarSwipe = null;
+  const target = event.target instanceof Element ? event.target : null;
+  const deltaX = event.clientX - gesture.x;
+  const deltaY = event.clientY - gesture.y;
+  if (!mobile.matches || !target || target.closest(swipeInteractiveSelector) || hasTextSelection()
+    || Math.abs(deltaX) < sidebarSwipeDistance || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) return;
+
+  if (gesture.action === "open" && deltaX > 0 && !sidebarIsOpen()) {
+    setSidebar(true);
+    els.sidebarClose.focus();
+  } else if (gesture.action === "close" && deltaX < 0 && sidebarIsOpen()) {
+    setSidebar(false);
+    els.mobileToggle.focus();
+  }
+}, { passive: true });
+document.addEventListener("pointercancel", (event) => {
+  if (sidebarSwipe?.id === event.pointerId) sidebarSwipe = null;
+}, { passive: true });
+window.addEventListener("blur", () => { sidebarSwipe = null; });
 mobile.addEventListener("change", () => {
   sidebarPinned = false;
   els.app.dataset.sidebarPreview = "false";
