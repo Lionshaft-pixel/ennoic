@@ -151,6 +151,7 @@ if (card && authContext.resetToken) {
     credentialForm.method = "post";
     credentialForm.action = "/auth/continue";
     email.name = "email";
+    email.autocomplete = "username";
     password.name = "password";
     password.autocomplete = authContext.activeForm === "register" ? "new-password" : "current-password";
     const token = document.createElement("input");

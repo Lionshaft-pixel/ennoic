@@ -70,6 +70,7 @@ def main():
                     form = page.locator('form[action="/auth/continue"]')
                     assert form.count() == 1, "Expected one visible credential form"
                     assert form.locator('#email[name="email"]').count() == 1
+                    assert form.locator('#email').get_attribute('autocomplete') == 'username'
                     assert form.locator('#password[name="password"][type="password"]').count() == 1
                     assert page.locator('input[type="hidden"][name="password"]').count() == 0
                     form.locator("#email").fill(email.upper())
