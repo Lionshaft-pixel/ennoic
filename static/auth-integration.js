@@ -63,7 +63,7 @@ function openEmailModal({ title, action, submitLabel }) {
   email.maxLength = 254;
   email.required = true;
   email.value = card.querySelector("#email")?.value || "";
-  email.style.cssText = "height:48px;box-sizing:border-box;padding:0 16px;border-radius:14px;border:1px solid rgba(255,206,160,.3);background:rgba(8,3,1,.55);color:#fff;font-family:inherit;font-size:15px";
+  email.style.cssText = "height:48px;box-sizing:border-box;padding:0 16px;border-radius:14px;border:1px solid rgba(255,206,160,.3);background:rgba(8,3,1,.55);color:#fff;font-family:inherit;font-size:16px";
   const controls = document.createElement("div");
   controls.style.cssText = "display:flex;gap:10px;margin-top:6px";
   const submit = document.createElement("button");
@@ -127,7 +127,7 @@ function showResetForm() {
   password.maxLength = 128;
   password.required = true;
   password.placeholder = "Use 12 to 128 characters";
-  password.style.cssText = "height:48px;box-sizing:border-box;padding:0 16px;border-radius:14px;border:1px solid rgba(255,206,160,.3);background:rgba(8,3,1,.55);color:#fff;font-family:inherit;font-size:15px";
+  password.style.cssText = "height:48px;box-sizing:border-box;padding:0 16px;border-radius:14px;border:1px solid rgba(255,206,160,.3);background:rgba(8,3,1,.55);color:#fff;font-family:inherit;font-size:16px";
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.textContent = "Change password";
@@ -154,7 +154,7 @@ if (card && authContext.resetToken) {
     email.autocomplete = "username";
     password.name = "password";
     password.autocomplete = authContext.activeForm === "register" ? "new-password" : "current-password";
-    const token = document.createElement("input");
+    const token = credentialForm.querySelector('input[name="csrf_token"]') || document.createElement("input");
     token.type = "hidden";
     token.name = "csrf_token";
     token.value = csrfToken;

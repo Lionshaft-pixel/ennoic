@@ -86,6 +86,16 @@ class AccountAuthenticationTests(AccountTestCase):
                     link = re.search(r"https://[^\s]+", payload["textContent"]).group()
                     self.assertTrue(link.startswith(f"https://ennoic.example.com/auth/{route}/"))
                     self.assertIn(link, payload["htmlContent"])
+                    self.assertIn('alt="Ennoic"', payload["htmlContent"])
+                    self.assertIn('name="viewport"', payload["htmlContent"])
+                    self.assertIn("https://ennoic.example.com/static/email/ennoic-logo.png", payload["htmlContent"])
+                    if purpose == "verify":
+                        self.assertIn("Verify Email Address</a>", payload["htmlContent"])
+                        self.assertIn("expires in one hour", payload["htmlContent"])
+                        self.assertIn("within 1 hour", payload["textContent"])
+                    else:
+                        self.assertIn("Reset Password</a>", payload["htmlContent"])
+                        self.assertIn("expires in 30 minutes", payload["htmlContent"])
                     token = link.rsplit("/", 1)[1]
                     self.assertEqual(app._consume_email_token(token, purpose, max_age=max_age)["id"], user["id"])
                     self.assertIsNone(app._consume_email_token(token, purpose, max_age=max_age))
@@ -95,6 +105,23 @@ class AccountAuthenticationTests(AccountTestCase):
             self.assertNotIn(token, diagnostic)
         self.assertNotIn("private-brevo-key", diagnostic)
         self.assertNotIn(user["email"], diagnostic)
+
+    def test_verification_template_reaches_smtp_with_text_html_and_inline_logo(self):
+        user = self.create_verified_user("verify-template@example.com")
+        with patch.dict(os.environ, {
+            "BREVO_API_KEY": "", "RESEND_API_KEY": "",
+            "ENNOIC_SMTP_HOST": "smtp.example.com", "ENNOIC_SMTP_FROM": "sender@example.com",
+            "ENNOIC_SMTP_PORT": "587", "ENNOIC_SMTP_SSL": "false",
+        }), patch("app.smtplib.SMTP") as smtp, app.app.test_request_context():
+            self.assertTrue(app._send_token_email(user, "verify"))
+        message = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+        plain = message.get_body(preferencelist=("plain",)).get_content()
+        html_body = message.get_body(preferencelist=("html",)).get_content()
+        link = re.search(r"https?://[^\s]+", plain).group()
+        self.assertIn(link, html_body)
+        self.assertIn("Verify Email Address</a>", html_body)
+        self.assertIn("cid:ennoic-logo", html_body)
+        self.assertTrue(any(part["Content-ID"] == "<ennoic-logo>" for part in message.walk()))
 
     def test_brevo_api_failure_reports_token_delivery_failure_without_secrets(self):
         user = self.create_verified_user("brevo-failure@example.com")

@@ -9,11 +9,16 @@ from flask import Blueprint, current_app, jsonify, send_from_directory
 pwa = Blueprint("pwa", __name__)
 
 # Public identity of the existing, explicitly authorized Android test APK.
-# Replace/remove this test association when finalizing release signing.
+# Retain during device migration; remove explicitly after debug installs retire.
 TEST_ANDROID_PACKAGE_ID = "com.ennoic.app"
 TEST_ANDROID_SHA256_FINGERPRINT = (
     "60:F5:54:7E:71:0B:4A:3C:D0:6C:0F:8D:CB:8F:EB:80:"
     "17:6C:65:D7:7E:D8:21:C1:9A:4B:0E:75:72:2A:78:98"
+)
+# Public certificate pinned in android/release-signing.json, never a private key.
+RELEASE_ANDROID_SHA256_FINGERPRINT = (
+    "44:E2:21:34:EC:B5:B9:B6:56:DC:B9:0C:D8:AE:8F:61:"
+    "97:46:9C:EE:8A:38:D9:C6:16:84:84:72:44:DA:B7:53"
 )
 
 
@@ -46,7 +51,7 @@ def assetlinks():
     package = os.environ.get("ENNOIC_ANDROID_PACKAGE_ID", TEST_ANDROID_PACKAGE_ID).strip()
     # An explicit empty override revokes trust. A different package must supply
     # its own certificate rather than inheriting the Ennoic test certificate.
-    default_fingerprint = TEST_ANDROID_SHA256_FINGERPRINT if package == TEST_ANDROID_PACKAGE_ID else ""
+    default_fingerprint = ",".join((TEST_ANDROID_SHA256_FINGERPRINT, RELEASE_ANDROID_SHA256_FINGERPRINT)) if package == TEST_ANDROID_PACKAGE_ID else ""
     fingerprints = [value.strip().upper() for value in os.environ.get(
         "ENNOIC_ANDROID_SHA256_FINGERPRINTS", default_fingerprint
     ).split(",") if value.strip()]

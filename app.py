@@ -562,8 +562,6 @@ def _send_token_email(user, purpose):
         relative_url = url_for("verify_email", token=token)
         subject = "Verify your Ennoic account"
         body = "Verify your Ennoic account by opening this link within 1 hour:\n\n{link}\n"
-        html_body = None
-        inline_images = ()
     else:
         relative_url = url_for("reset_password", token=token)
         subject = "Reset your Ennoic password"
@@ -571,15 +569,16 @@ def _send_token_email(user, purpose):
             "Reset your Ennoic password within 30 minutes by opening this link:\n\n"
             "{link}\n\nIf you did not request this, you can ignore this email."
         )
-        html_body = None
-        inline_images = ((
-            "ennoic-logo",
-            Path(app.static_folder) / "email" / "ennoic-logo.png",
-            "png",
-        ),)
+    inline_images = ((
+        "ennoic-logo",
+        Path(app.static_folder) / "email" / "ennoic-logo.png",
+        "png",
+    ),)
     link = urljoin(configured_url.rstrip("/") + "/", relative_url.lstrip("/"))
     body = body.format(link=link)
-    if purpose != "verify":
+    if purpose == "verify":
+        html_body = render_template("verification_email.html", verification_url=link)
+    else:
         html_body = render_template("password_reset_email.html", reset_url=link)
     app.logger.info("account_email_delivery_started purpose=%s", purpose)
     try:

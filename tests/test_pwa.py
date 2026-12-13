@@ -79,7 +79,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("no-store", home.headers["Cache-Control"])
         self.assertIn(b'rel="manifest"', home.data)
 
-    def test_assetlinks_defaults_to_the_verified_test_apk_identity(self):
+    def test_assetlinks_retains_debug_and_adds_the_pinned_release_identity(self):
         with patch.dict(os.environ):
             os.environ.pop("ENNOIC_ANDROID_SHA256_FINGERPRINTS", None)
             os.environ.pop("ENNOIC_ANDROID_PACKAGE_ID", None)
@@ -98,9 +98,17 @@ class PwaTests(unittest.TestCase):
                 "sha256_cert_fingerprints": [
                     "60:F5:54:7E:71:0B:4A:3C:D0:6C:0F:8D:CB:8F:EB:80:"
                     "17:6C:65:D7:7E:D8:21:C1:9A:4B:0E:75:72:2A:78:98",
+                    "44:E2:21:34:EC:B5:B9:B6:56:DC:B9:0C:D8:AE:8F:61:"
+                    "97:46:9C:EE:8A:38:D9:C6:16:84:84:72:44:DA:B7:53",
                 ],
             },
         }])
+        import json
+        from pathlib import Path
+        identity = json.loads((Path(__file__).resolve().parents[1] / "android/release-signing.json").read_text())
+        target = response.get_json()[0]["target"]
+        self.assertEqual(identity["packageId"], target["package_name"])
+        self.assertEqual(identity["certificateSha256"], target["sha256_cert_fingerprints"][1])
 
     def test_assetlinks_does_not_reuse_test_certificate_for_another_package(self):
         with patch.dict(os.environ, {"ENNOIC_ANDROID_PACKAGE_ID": "com.example.other"}):

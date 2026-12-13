@@ -1,6 +1,24 @@
 /* Shared touch polish; keyboard focus and hover styles remain available. */
 html :is(a, button, input, textarea, select, summary, label, [role="button"], [role="tab"], [role="switch"]) {
-  -webkit-tap-highlight-color: transparent;
+  -webkit-tap-highlight-color: rgb(244 107 52 / 20%);
+}
+
+/* Suppress accidental label selection/callouts only on non-editable controls.
+   Links, messages, code and native text fields retain their copy menus. */
+:where(button, summary, [role="button"], [role="tab"], [role="switch"]):not(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+:where(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+@media (hover: none) and (pointer: coarse) {
+  :where(button, summary, [role="button"], [role="tab"], [role="switch"]):not(:disabled, [aria-disabled="true"]):active {
+    opacity: .75;
+  }
 }
 
 :where(a, button, select, summary, [role="button"], [role="tab"], [role="switch"]):focus-visible {

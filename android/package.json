@@ -7,6 +7,7 @@
     "doctor": "bubblewrap doctor",
     "init": "bubblewrap init --manifest=https://ennoic.onrender.com/manifest.webmanifest --directory=generated",
     "generate-debug": "node generate-debug.cjs",
+    "generate-release": "node generate-debug.cjs --release",
     "build": "cd generated && bubblewrap build",
     "update": "cd generated && bubblewrap update",
     "install-apk": "cd generated && bubblewrap install"

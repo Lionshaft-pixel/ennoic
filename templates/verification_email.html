@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="x-apple-disable-message-reformatting">
+    <title>Verify your Ennoic email address</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f9f9f9;font-family:Arial,Helvetica,sans-serif;color:#161a39;-webkit-text-size-adjust:100%;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f9f9f9;">
+      <tr>
+        <td align="center" style="padding:28px 12px;">
+          <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;">
+            <tr>
+              <td align="center" style="padding:18px 20px 10px;">
+                <img src="cid:ennoic-logo" width="240" alt="Ennoic" style="display:block;width:100%;max-width:240px;height:auto;border:0;">
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:30px 20px;background-color:#161a39;">
+                <h1 style="margin:0;color:#ffffff;font-size:28px;font-weight:400;line-height:1.4;">Welcome to Ennoic</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:28px 24px 18px;color:#666666;font-size:17px;line-height:1.6;">
+                <p style="margin:0 0 16px;">Hello,</p>
+                <p style="margin:0 0 16px;">Thanks for creating your Ennoic account. Please verify your email address to get started.</p>
+                <p style="margin:0;">Use the button below to verify your email address. This link expires in one hour.</p>
+              </td>
+            </tr>
+            <tr>
+              <td align="left" style="padding:8px 24px 18px;">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td align="center" bgcolor="#18163a" style="background-color:#18163a;border-radius:2px;">
+                      <a href="{{ verification_url }}" target="_blank" style="display:inline-block;padding:15px 32px;color:#ffffff;font-size:17px;line-height:1.2;text-decoration:none;">Verify Email Address</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 24px;color:#666666;font-size:14px;line-height:1.6;">
+                <p style="margin:0;">If the button does not work, copy and paste this link into your browser:<br><a href="{{ verification_url }}" style="color:#18163a;word-break:break-all;">{{ verification_url }}</a></p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:12px 24px 28px;color:#888888;font-size:14px;line-height:1.6;">
+                <p style="margin:0;"><em>If you did not create an Ennoic account, you can ignore this email.</em></p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

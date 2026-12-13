@@ -79,7 +79,7 @@ def main():
     expect.set_options(timeout=15000)
     dotenv.load_dotenv = lambda *args, **kwargs: False
     for key in list(os.environ):
-        if key.startswith(("ENNOIC_", "GOOGLE_", "GROQ_", "PADDLE_", "RAZORPAY_", "SMTP_", "RESEND_")) or key in {"DATABASE_URL", "DISCORD_WEBHOOK_URL"}:
+        if key.startswith(("ENNOIC_", "GOOGLE_", "GROQ_", "PADDLE_", "RAZORPAY_", "SMTP_", "RESEND_", "BREVO_")) or key in {"DATABASE_URL", "DISCORD_WEBHOOK_URL"}:
             os.environ.pop(key, None)
     os.environ["ENNOIC_SECRET_KEY"] = "isolated-pwa-smoke-secret-over-32-characters"
     with tempfile.TemporaryDirectory(prefix="ennoic-pwa-smoke-") as directory:
@@ -165,8 +165,8 @@ def main():
                   event.userChoice = Promise.resolve({outcome: 'dismissed'});
                   window.dispatchEvent(event);
                 }""")
-                page.get_by_role("button", name="Install Ennoic", exact=True).click()
-                expect(page.get_by_role("button", name="Install Ennoic", exact=True)).to_have_count(0)
+                page.get_by_role("button", name="Install Web App", exact=True).click()
+                expect(page.get_by_role("button", name="Install Web App", exact=True)).to_have_count(0)
                 assert page.evaluate("window.promptCalls") == 1
                 results["optional_install_control"] = "passed (simulated browser event)"
 
@@ -292,6 +292,11 @@ def main():
                 expect(mobile_page.locator("html.ennoic-landing-document")).to_be_attached()
                 check_metadata(mobile_page)
                 assert mobile_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                download = mobile_page.get_by_role("button", name="Download for Android", exact=True)
+                expect(download).to_be_disabled()
+                assert download.get_attribute("href") is None
+                expect(mobile_page.locator("#ennoic-android-release-help")).to_contain_text("release testing is pending")
+                results["android_download_gate"] = "passed: disabled, no download URL or handler"
                 mobile_page.screenshot(path=str(output / "android-width.png"))
                 results["android_viewport"] = "passed Chromium mobile emulation; physical install still required"
                 mobile_page.goto(origin + "/login")
@@ -306,6 +311,13 @@ def main():
                 mobile_page.screenshot(path=str(output / "android-tasks.png"))
                 mobile_page.locator("#show-chat-view").click()
                 expect(mobile_page.locator("#composer-input")).to_be_visible()
+                assert mobile_page.locator("#show-tasks-view").evaluate("e => getComputedStyle(e).userSelect") == "none"
+                assert mobile_page.locator("#composer-input").evaluate("e => getComputedStyle(e).userSelect") != "none"
+                mobile_page.locator("#mobile-menu-toggle").click()
+                mobile_page.locator(".history-item").filter(has_text="Hello from the PWA test").click()
+                expect(mobile_page.locator(".message.assistant").last).to_be_visible()
+                assert mobile_page.locator(".message.assistant").last.evaluate("e => getComputedStyle(e).userSelect") != "none"
+                results["mobile_selection"] = "passed computed control/text selection policies; native long-press menus require devices"
                 results["mobile_authenticated_layout"] = "passed login, task/chat view switching, and no horizontal overflow"
                 mobile.close()
 
@@ -374,7 +386,7 @@ def main():
                     app_page.goto(origin + "/pricing")
                     assert app_page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, height)
                     button = app_page.locator("button, a[href]").filter(visible=True).first
-                    assert button.evaluate("element => getComputedStyle(element).webkitTapHighlightColor") == "rgba(0, 0, 0, 0)"
+                    assert button.evaluate("element => getComputedStyle(element).webkitTapHighlightColor") == "rgba(244, 107, 52, 0.2)"
                     button.focus()
                     # Keyboard focus style remains authored; touch suppression
                     # must not erase the focus-visible rule.
@@ -503,8 +515,9 @@ def main():
                 watch_page(ios_page, errors)
                 ios_page.goto(origin + "/")
                 expect(ios_page.locator("#dc-root")).to_be_attached()
-                ios_button = ios_page.get_by_role("button", name="Add Ennoic to Home Screen", exact=True)
+                ios_button = ios_page.get_by_role("button", name="Add to Home Screen", exact=True)
                 expect(ios_button).to_be_visible()
+                expect(ios_page.get_by_role("button", name="Download for Android", exact=True)).to_have_count(0)
                 ios_button.click()
                 expect(ios_page.locator("#ennoic-ios-install-help")).to_contain_text("In Safari, tap Share")
                 expect(ios_page.locator("#ennoic-ios-install-help")).to_be_visible()

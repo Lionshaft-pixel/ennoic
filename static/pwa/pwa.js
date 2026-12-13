@@ -4,6 +4,7 @@
   window.__ennoicPwaStarted = true;
   let installPrompt = null;
   let iosHelpExpanded = false;
+  let androidHelpExpanded = false;
   const displayMode = window.matchMedia("(display-mode: standalone)");
   const isInstalled = () => displayMode.matches || navigator.standalone === true;
   // A presentation preference only: /app and shared session cookies are not
@@ -25,17 +26,18 @@
   }
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = !isIOS && /Android/i.test(navigator.userAgent);
 
   function renderInstallOption() {
     const host = document.querySelector("[data-pwa-install-slot]");
     if (!host) return;
     host.replaceChildren();
-    host.hidden = isInstalled() || (!installPrompt && !isIOS);
+    host.hidden = isInstalled() || (!installPrompt && !isIOS && !isAndroid);
     if (host.hidden) return;
     const button = document.createElement("button");
     button.type = "button";
-    button.dataset.ennoicPwaAction = isIOS ? "ios-help" : "install";
-    button.textContent = isIOS ? "Add Ennoic to Home Screen" : "Install Ennoic";
+    button.dataset.ennoicPwaAction = isIOS ? "ios-help" : installPrompt ? "install" : "android-help";
+    button.textContent = isIOS ? "Add to Home Screen" : "Install Web App";
     host.append(button);
     if (isIOS) {
       const instructions = document.createElement("p");
@@ -46,6 +48,29 @@
       button.setAttribute("aria-expanded", String(iosHelpExpanded));
       host.append(instructions);
     }
+    if (isAndroid) {
+      if (!installPrompt) {
+        const instructions = document.createElement("p");
+        instructions.id = "ennoic-android-install-help";
+        instructions.hidden = !androidHelpExpanded;
+        instructions.textContent = "Open Ennoic in Chrome and use its menu to choose Install app or Add to Home screen, if available.";
+        button.setAttribute("aria-controls", instructions.id);
+        button.setAttribute("aria-expanded", String(androidHelpExpanded));
+        host.append(instructions);
+      }
+      const download = document.createElement("button");
+      download.type = "button";
+      download.textContent = "Download for Android";
+      download.disabled = true;
+      download.setAttribute("aria-describedby", "ennoic-android-release-help");
+      // Intentionally no URL or download handler. Enable only after a signed
+      // release passes device QA and its hosted file is independently verified.
+      host.append(download);
+      const help = document.createElement("p");
+      help.id = "ennoic-android-release-help";
+      help.textContent = "APK download is unavailable while release testing is pending. You can install the web app now. When an APK is available, open the downloaded file, review Android’s installation and security prompts, and allow installation from your browser only if you trust the source.";
+      host.append(help);
+    }
   }
 
   // The landing renderer can recreate nodes while mounting. Delegation survives
@@ -54,6 +79,13 @@
     const button = event.target instanceof Element
       ? event.target.closest("button[data-ennoic-pwa-action]") : null;
     if (!button || !button.closest("[data-pwa-install-slot]")) return;
+    if (button.dataset.ennoicPwaAction === "android-help") {
+      androidHelpExpanded = !androidHelpExpanded;
+      const instructions = document.getElementById("ennoic-android-install-help");
+      if (instructions) instructions.hidden = !androidHelpExpanded;
+      button.setAttribute("aria-expanded", String(androidHelpExpanded));
+      return;
+    }
     if (button.dataset.ennoicPwaAction === "ios-help") {
       iosHelpExpanded = !iosHelpExpanded;
       const instructions = document.getElementById("ennoic-ios-install-help");

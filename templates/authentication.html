@@ -523,6 +523,17 @@ document.addEventListener('DOMContentLoaded', async function() {
     // createElement so they execute, awaiting onload for src scripts to
     // preserve ordering (React before ReactDOM before Babel before text/babel).
     const doc = new DOMParser().parseFromString(template, 'text/html');
+    // The saved page is visible while its scripts load. Prepare native POST
+    // credentials before displaying it so an early tap includes CSRF protection.
+    const credentialForm = doc.querySelector('form[action="/auth/continue"]');
+    if (credentialForm) {
+      const token = doc.createElement('input');
+      token.type = 'hidden';
+      token.name = 'csrf_token';
+      token.value = authContext.csrfToken;
+      credentialForm.append(token);
+      credentialForm.querySelector('#email').autocomplete = 'username';
+    }
     // Keep PWA metadata/styles when the saved page replaces this shell.
     for (const node of document.head.querySelectorAll('[data-ennoic-pwa]')) {
       doc.head.append(node.cloneNode(true));

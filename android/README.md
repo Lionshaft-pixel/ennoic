@@ -2,6 +2,15 @@
 
 This directory is independent of Flask, Python dependencies, Render's build, and the PWA. It wraps `https://ennoic.onrender.com/` in a Trusted Web Activity (TWA), using the device's browser engine. Google Play is optional: a signed APK can be installed directly.
 
+## 0.3.0 release preparation — not approved for distribution
+
+Use [the coordinated release report](../docs/MOBILE_RELEASE_030.md) for current
+signing identity, build instructions, QA results and remaining device/mail-client
+gates. `build-release.ps1` builds in `work/release` with the pinned external release
+key, separately from the existing debug project. No release APK is hosted or
+enabled for download. The sections below describe previous debug builds and
+general packaging background; they are not approval to distribute this candidate.
+
 ## v0.2.2 Back navigation - APK update required
 
 The **0.2.2-test / code 3** wrapper adds verified, origin-targeted Custom Tabs messaging. Web CloseWatcher closes app dialogs/panels first; at the authenticated root it requests the native **Press back again to exit** toast. A second press within two seconds closes only Ennoic's task; waiting resets the confirmation. Explicit sign-out still returns to the unauthenticated welcome. Browser/PWA sessions without this native capability retain their normal Back behavior.
@@ -181,10 +190,10 @@ Flask serves `GET /.well-known/assetlinks.json` without login, cookies, redirect
 
 Environment overrides remain available:
 
-- If `ENNOIC_ANDROID_SHA256_FINGERPRINTS` is absent, the exact checked-in test certificate is used for `com.ennoic.app`.
-- An explicitly empty value publishes `[]`, revoking trust. Invalid values also fail closed; they never restore the test default.
-- Nonempty valid values **replace** the test default, allowing a release certificate or an intentional comma-separated certificate list. A different package name receives no default certificate and must supply its own fingerprint.
-- When releasing, replace/remove the checked-in debug association and configure the final signing identity. Keep its keystore outside Git and backed up securely.
+- If `ENNOIC_ANDROID_SHA256_FINGERPRINTS` is absent, the existing debug and pinned release certificates are used for `com.ennoic.app`.
+- An explicitly empty value publishes `[]`, revoking trust. Invalid values also fail closed; they never restore the defaults.
+- Nonempty valid values **replace** these defaults, allowing a release certificate or an intentional comma-separated certificate list. A different package name receives no default certificate and must supply its own fingerprint.
+- After completing device migration, retire debug trust and retain the pinned release signing identity. Keep its keystore outside Git and backed up securely.
 
 Extract the **public SHA-256 certificate fingerprint** from the actual signing key:
 
@@ -205,7 +214,7 @@ Fetch `https://ennoic.onrender.com/.well-known/assetlinks.json` and confirm HTTP
 
 ## Release signing and updates
 
-Back up the release keystore securely outside Git, with encrypted backups and passwords managed separately. Keep the alias and certificate fingerprint recorded with release operations. Direct APK updates must use the same application ID and compatible signing identity; increase `appVersionCode` for each release. Regenerate with `npm run update`, review the generated manifest/version, then `npm run build`. Bubblewrap updates can overwrite generated Android files. The debug helper reapplies checked-in `resources/` and the launcher-theme/splash metadata integration; apply the same reviewed overlay deliberately to a separate release project. Keep identity/version settings in the TWA configuration rather than undocumented Gradle edits.
+Back up the release keystore securely outside Git, with encrypted backups and passwords managed separately. Keep the alias and certificate fingerprint recorded with release operations. Direct APK updates must use the same application ID and compatible signing identity; increase `appVersionCode` for each release. For the pinned direct release, use `build-release.ps1` as documented in the current release report; increment `release.config.json` for future releases. Bubblewrap updates can overwrite generated Android files. The debug helper reapplies checked-in `resources/` and the launcher-theme/splash metadata integration; apply the same reviewed overlay deliberately to a separate release project. Keep identity/version settings in the TWA configuration rather than undocumented Gradle edits.
 
 If distributing through Play App Signing, use the **Play app signing certificate** in production Digital Asset Links. The upload certificate can differ and does not verify the APK delivered by Play. Directly distributed APKs use their actual signing certificate. Choose distribution/signing continuity deliberately; Google Play enrollment is not needed for local or direct APK distribution.
 

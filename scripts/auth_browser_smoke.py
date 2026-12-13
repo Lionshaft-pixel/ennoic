@@ -6,6 +6,7 @@ Requires Playwright and installed Chromium or Microsoft Edge.
 """
 
 import os
+import argparse
 from pathlib import Path
 import re
 import sys
@@ -18,6 +19,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
+    parser.add_argument("--mobile", action="store_true")
+    options = parser.parse_args()
     import dotenv
     dotenv.load_dotenv = lambda *args, **kwargs: False
     for key in list(os.environ):
@@ -52,11 +57,15 @@ def main():
             with patch("app._email_delivery_configured", return_value=True), patch(
                 "app._send_account_email", side_effect=capture_email
             ), patch("app.notify_discord"), sync_playwright() as playwright:
+                engine = getattr(playwright, options.browser)
                 try:
-                    browser = playwright.chromium.launch(headless=True)
+                    browser = engine.launch(headless=True)
                 except Exception:
-                    browser = playwright.chromium.launch(channel="msedge", headless=True)
-                context = browser.new_context()
+                    if options.browser != "chromium":
+                        raise
+                    browser = engine.launch(channel="msedge", headless=True)
+                device = playwright.devices["iPhone 13"] if options.mobile else {}
+                context = browser.new_context(**device)
                 # Keep this test independent of external font/CDN availability.
                 context.route("**/*", lambda route: route.continue_()
                               if route.request.url.startswith(origin + "/") else route.abort())
@@ -73,6 +82,7 @@ def main():
                     assert form.locator('#email').get_attribute('autocomplete') == 'username'
                     assert form.locator('#password[name="password"][type="password"]').count() == 1
                     assert page.locator('input[type="hidden"][name="password"]').count() == 0
+                    assert form.locator('input[name="csrf_token"]').count() == 1
                     form.locator("#email").fill(email.upper())
                     form.locator("#password").fill(value)
                     with page.expect_request(lambda request: request.method == "POST" and
@@ -86,8 +96,13 @@ def main():
                     assert not urlsplit(posted.value.url).query, "Credentials must stay in the POST body"
 
                 stage = "registration"
+                # Simulate a slow/failed enhancement script. The visible native
+                # form must already carry CSRF before any user can submit it.
+                context.route("**/static/auth-integration.js", lambda route: route.abort())
                 page.goto(origin + "/login", wait_until="domcontentloaded")
                 sign_in(password)
+                context.unroute("**/static/auth-integration.js")
+                assert len(outbox) == 1, "Native form registration must succeed before enhancements load"
                 assert not context.request.get(origin + "/api/auth/me").json()["authenticated"]
                 stage = "verification"
                 page.goto(re.search(r"https?://\S+", outbox[-1]).group(), wait_until="domcontentloaded")
@@ -96,7 +111,7 @@ def main():
                 assert context.request.get(origin + "/api/auth/me").json()["authenticated"]
 
                 # A separate anonymous browser follows the actual recovery UI.
-                recovery = browser.new_context()
+                recovery = browser.new_context(**device)
                 recovery.route("**/*", lambda route: route.continue_()
                                if route.request.url.startswith(origin + "/") else route.abort())
                 page = recovery.new_page()
@@ -117,8 +132,24 @@ def main():
                 sign_in(new_password)
                 assert recovery.request.get(origin + "/api/auth/me").json()["authenticated"]
                 assert not context.request.get(origin + "/api/auth/me").json()["authenticated"]
+                if options.mobile:
+                    stage = "mobile_layout"
+                    page.wait_for_selector("#app")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    assert page.locator("#composer-input").evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 16
+                    assert page.locator("#composer-input").evaluate("e => getComputedStyle(e).userSelect") != "none"
+                    menu = page.locator("#mobile-menu-toggle")
+                    assert menu.evaluate("e => getComputedStyle(e).userSelect") == "none"
+                    menu.click()
+                    assert menu.get_attribute("aria-expanded") == "true"
+                    page.locator("#sidebar-close").click()
+                    assert menu.get_attribute("aria-expanded") == "false"
+                    page.locator("#show-tasks-view").click()
+                    page.locator("#create-task").wait_for(state="visible")
+                    page.locator("#show-chat-view").click()
+                    page.locator("#composer-input").wait_for(state="visible")
                 browser.close()
-            print("PASS: browser registration -> verification -> login; reset -> login; visible POST fields; old session revoked")
+            print(f"PASS ({options.browser}, mobile={options.mobile}): registration -> verification -> login; reset -> login; visible POST fields; old session revoked")
         except Exception as error:
             # Playwright error text can contain filled values and token URLs.
             print(f"FAIL: stage={stage} error_type={type(error).__name__}")

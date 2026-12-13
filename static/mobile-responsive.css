@@ -57,7 +57,7 @@
   [role="button"],
   [role="tab"],
   [role="switch"] {
-    -webkit-tap-highlight-color: transparent;
+    -webkit-tap-highlight-color: rgb(244 107 52 / 20%);
   }
 
   html.ennoic-landing-document {
@@ -100,6 +100,8 @@
     min-height: calc(60px + env(safe-area-inset-top));
     gap: 8px;
     padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
   }
   .mobile-menu {
     display: grid;
@@ -152,6 +154,7 @@
     min-width: 0;
     flex-direction: column;
     padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+    padding-left: max(14px, env(safe-area-inset-left));
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -166,6 +169,7 @@
   .app[data-sidebar="open"] .sidebar {
     width: min(88vw, 330px);
     padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+    padding-left: max(14px, env(safe-area-inset-left));
     transform: translateX(0);
     visibility: visible;
   }
@@ -318,7 +322,7 @@
     height: 100dvh;
     height: var(--app-visible-height, 100dvh);
   }
-  .ennoic-app .stage { padding-bottom: 12px; }
+  .ennoic-app .stage { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .ennoic-app .hero { min-height: 0; flex-shrink: 1; overflow: visible; }
   .ennoic-app[data-viewport-compact="true"] .hero .orb { display: none; }
   .ennoic-app .stage[data-chat-state="empty"] .composer { margin-top: auto; margin-bottom: 4px !important; }
@@ -328,7 +332,7 @@
     height: var(--composer-control-size, 38px);
     max-height: clamp(var(--composer-control-size, 38px), calc(var(--app-visible-height, 100dvh) * .28), 128px);
     padding: 6px 2px;
-    font-size: var(--composer-font-size, 15px);
+    font-size: max(16px, var(--composer-font-size, 16px));
     line-height: 1.45;
   }
   .ennoic-app .composer textarea::placeholder {
