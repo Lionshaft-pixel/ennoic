@@ -43,7 +43,21 @@ and resources confirm the production HTTPS host, `/app` launch URL and productio
 manifest. No debuggable, testOnly or cleartext opt-in is present in its compiled
 manifest. Public Digital Asset Links must retain this release certificate.
 
-Deployment, downloaded-file and browser results will be recorded after rollout.
+Hosting commit `b568f51` deployed successfully on Render before the button was
+enabled. An anonymous HTTPS download returned HTTP 200, the APK media type and
+attachment filename, with no Set-Cookie header. Its 1,394,510 bytes matched the
+source SHA-256 exactly, and `apksigner verify -Werr` passed for API 24–36 with the
+pinned certificate. The live Digital Asset Links include that certificate and
+both URL-handling and verified-origin messaging relations.
+
+All 62 JavaScript tests passed. The full isolated PWA browser suite passed,
+including an anonymous Chromium Android-emulated native download matching the
+release hash, unchanged iOS guidance, worker update/offline/cache privacy,
+navigation, local email/Google login and existing chat/task flows; no page errors.
+All 183 Python tests passed, including download hash/MIME/attachment, anonymous
+GET/HEAD, byte-range resume, invalid ranges and fixed-route file isolation. The
+15 production HTTP checks passed before enabling the control. Final public UI
+checks are recorded below after completion.
 
 ## Known limitations
 

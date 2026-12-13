@@ -6,6 +6,7 @@ Run from the repository root: python scripts/pwa_browser_smoke.py
 """
 
 import json
+import hashlib
 import logging
 import os
 from pathlib import Path
@@ -293,11 +294,18 @@ def main():
                 expect(mobile_page.locator("html.ennoic-landing-document")).to_be_attached()
                 check_metadata(mobile_page)
                 assert mobile_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                download = mobile_page.get_by_role("button", name="Download for Android", exact=True)
-                expect(download).to_be_disabled()
-                assert download.get_attribute("href") is None
-                expect(mobile_page.locator("#ennoic-android-release-help")).to_contain_text("release testing is pending")
-                results["android_download_gate"] = "passed: disabled, no download URL or handler"
+                download = mobile_page.get_by_role("link", name="Download for Android", exact=True)
+                expect(download).to_be_visible()
+                expect(download).to_have_attribute("href", "/downloads/ennoic-0.3.1.apk")
+                expect(mobile_page.locator("#ennoic-android-release-help")).to_contain_text("physical-device testing is pending")
+                with mobile_page.expect_download() as pending_download:
+                    download.click()
+                apk = pending_download.value
+                assert apk.failure() is None
+                assert apk.suggested_filename == "ennoic-0.3.1.apk"
+                assert hashlib.sha256(Path(apk.path()).read_bytes()).hexdigest() == "1c9563f695b17c6d812953056b88bce1d5083c77340f7b92514573c411dec35f"
+                assert mobile_page.evaluate("fetch('/api/auth/me').then(r => r.json()).then(j => j.authenticated)") is False
+                results["android_download_gate"] = "passed: anonymous native download matches signed release SHA-256"
                 mobile_page.screenshot(path=str(output / "android-width.png"))
                 results["android_viewport"] = "passed Chromium mobile emulation; physical install still required"
                 mobile_page.goto(origin + "/login")
@@ -518,7 +526,7 @@ def main():
                 expect(ios_page.locator("#dc-root")).to_be_attached()
                 ios_button = ios_page.get_by_role("button", name="Add to Home Screen", exact=True)
                 expect(ios_button).to_be_visible()
-                expect(ios_page.get_by_role("button", name="Download for Android", exact=True)).to_have_count(0)
+                expect(ios_page.get_by_role("link", name="Download for Android", exact=True)).to_have_count(0)
                 ios_button.click()
                 expect(ios_page.locator("#ennoic-ios-install-help")).to_contain_text("In Safari, tap Share")
                 expect(ios_page.locator("#ennoic-ios-install-help")).to_be_visible()

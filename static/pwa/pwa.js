@@ -58,18 +58,23 @@
         button.setAttribute("aria-expanded", String(androidHelpExpanded));
         host.append(instructions);
       }
-      const download = document.createElement("button");
-      download.type = "button";
+      const download = document.createElement("a");
+      download.className = "ennoic-apk-download";
       download.textContent = "Download for Android";
-      download.disabled = true;
+      download.href = "/downloads/ennoic-0.3.1.apk";
+      download.download = "ennoic-0.3.1.apk";
       download.setAttribute("aria-describedby", "ennoic-android-release-help");
-      // Intentionally no URL or download handler. Enable only after a signed
-      // release passes device QA and its hosted file is independently verified.
+      // Same-origin native download; no login, pop-up or JavaScript handoff.
+      // This exact signed file was checked before enabling the public link.
       host.append(download);
       const help = document.createElement("p");
       help.id = "ennoic-android-release-help";
-      help.textContent = "APK download is unavailable while release testing is pending. You can install the web app now. When an APK is available, open the downloaded file, review Android’s installation and security prompts, and allow installation from your browser only if you trust the source.";
+      help.textContent = "APK v0.3.1 requires Android 7.0 or later. Open the downloaded file, review Android’s installation and security prompts, and allow installation from your browser only if you trust the source. Android or Play Protect may warn or block installation. The Back-after-Google-sign-in issue remains open; physical-device testing is pending.";
       host.append(help);
+      const notes = document.createElement("a");
+      notes.href = "/downloads/ennoic-0.3.1.txt";
+      notes.textContent = "Release notes & SHA-256 checksum";
+      host.append(notes);
     }
   }
 

@@ -1,9 +1,12 @@
 /* Scoped to the optional install control; existing layout styles stay in charge. */
 .ennoic-pwa-tools { padding: 10px 0; font: 13px/1.5 system-ui, sans-serif; }
 .ennoic-pwa-tools[hidden], .ennoic-pwa-tools [hidden] { display: none !important; }
-.ennoic-pwa-tools button { min-height: 44px; margin: 4px 8px 4px 0; padding: 8px 12px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.ennoic-pwa-tools button, .ennoic-pwa-tools .ennoic-apk-download { min-height: 44px; margin: 4px 8px 4px 0; padding: 8px 12px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.ennoic-pwa-tools .ennoic-apk-download { display: inline-flex; align-items: center; box-sizing: border-box; text-decoration: none; }
+.ennoic-pwa-tools a { color: inherit; }
+.ennoic-pwa-tools a:not(.ennoic-apk-download) { text-decoration: underline; text-underline-offset: 3px; }
 .ennoic-pwa-tools button:disabled { opacity: .6; cursor: default; border-style: dashed; }
-.ennoic-pwa-tools button:focus-visible { outline: 2px solid #e8650f; outline-offset: 3px; }
+.ennoic-pwa-tools button:focus-visible, .ennoic-pwa-tools a:focus-visible { outline: 2px solid #e8650f; outline-offset: 3px; }
 .ennoic-pwa-tools p { margin: 8px 0 0; max-width: 36em; font: inherit; color: inherit; }
 
 /* Contain vertical boundary gestures in installed windows. Internal scrolling,

@@ -59,17 +59,23 @@ test("iOS standalone fallback applies the same policy and legacy root bridge sta
   assert.deepEqual(setup({ pathname: "/" }).redirects, []);
 });
 
-test("Android offers web installation guidance while the APK remains disabled without a URL", () => {
+test("Android offers web installation and the verified public APK through a native link", () => {
   const env = setup({ userAgent: "Android", installSlot: true });
   assert.equal(env.host.hidden, false);
   const buttons = () => env.host.children.filter(node => node.tag === "button");
   assert.equal(buttons()[0].textContent, "Install Web App");
   assert.equal(buttons()[0].dataset.ennoicPwaAction, "android-help");
   const checkDownload = () => {
-    const download = buttons().find(node => node.textContent === "Download for Android");
-    assert.equal(download.disabled, true);
-    assert.equal(download.href, undefined);
+    const download = env.host.children.find(node => node.textContent === "Download for Android");
+    assert.equal(download.tag, "a");
+    assert.equal(download.href, "/downloads/ennoic-0.3.1.apk");
+    assert.equal(download.download, "ennoic-0.3.1.apk");
     assert.equal(download.dataset.ennoicPwaAction, undefined);
+    const help = env.host.children.find(node => node.id === "ennoic-android-release-help");
+    assert.match(help.textContent, /Play Protect may warn or block/);
+    assert.match(help.textContent, /Back-after-Google-sign-in issue remains open/);
+    const notes = env.host.children.find(node => node.textContent === "Release notes & SHA-256 checksum");
+    assert.equal(notes.href, "/downloads/ennoic-0.3.1.txt");
   };
   checkDownload();
   let prevented = false;
@@ -91,4 +97,5 @@ test("iOS receives only Add to Home Screen guidance; no APK control", () => {
   assert.equal(buttons[0].textContent, "Add to Home Screen");
   assert.equal(buttons[0].dataset.ennoicPwaAction, "ios-help");
   assert.match(host.children.find(node => node.tag === "p").textContent, /Safari.*Share.*Add to Home Screen/);
+  assert.equal(host.children.some(node => node.tag === "a"), false);
 });

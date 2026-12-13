@@ -84,7 +84,8 @@ test("private/auth/payment/API and unapproved requests bypass the worker entirel
     "/api/entitlements", "/login", "/app/email-help", "/app?form=register", "/auth/google", "/auth/google/callback?code=secret",
     "/auth/logout", "/auth/password-reset/token", "/checkout", "/checkout/success",
     "/api/paddle/portal", "/static/script.js", "/static/workspace.css", "/static/landing-page.html",
-    "/static/authentication-page.html", "/?token=secret", "https://accounts.google.com/", "https://checkout.paddle.com/"]) {
+    "/static/authentication-page.html", "/downloads/ennoic-0.3.1.apk", "/downloads/ennoic-0.3.1.apk.sha256",
+    "/downloads/ennoic-0.3.1.txt", "/?token=secret", "https://accounts.google.com/", "https://checkout.paddle.com/"]) {
     assert.equal(sw.fetch(path, {mode: "navigate"}), undefined, path);
   }
   assert.equal(sw.fetch("/", {method: "POST", mode: "navigate"}), undefined);
