@@ -56,8 +56,29 @@ release hash, unchanged iOS guidance, worker update/offline/cache privacy,
 navigation, local email/Google login and existing chat/task flows; no page errors.
 All 183 Python tests passed, including download hash/MIME/attachment, anonymous
 GET/HEAD, byte-range resume, invalid ranges and fixed-route file isolation. The
-15 production HTTP checks passed before enabling the control. Final public UI
-checks are recorded below after completion.
+15 production HTTP checks passed before enabling the control.
+
+Button commit `48398ae` then deployed successfully on Render from `vibecoded`.
+All 28 final production checks passed: the 15 HTTP checks plus Chromium Android
+phone/tablet emulation (keyboard activation, anonymous downloads with the exact
+hash, no horizontal overflow and no page errors) and WebKit iPhone emulation
+(the exact unchanged Safari/Add to Home Screen copy and no Android link).
+Production JS, CSS, checksum and release notes match their committed Git bytes.
+The final downloaded APK also passed signature verification for API 24–36 and
+16 KB native-library/4-byte ZIP alignment checks. These are browser/tool checks;
+they do not establish physical-device installation or OAuth/Back behavior.
+
+Detailed local outputs, deliberately excluded from Git:
+`instance/research/android-download-public-results.json`,
+`instance/research/android_phone-public-download.png`,
+`instance/research/android_tablet-public-download.png`, and
+`instance/pwa-qa/results.json`.
+
+Only the fixed public routes, the existing PWA install control and its scoped
+styles, artifact/checksum/notes, ignore exception, QA and documentation changed.
+No billing/authentication files, private signing material or unrelated root
+workspace edits were included. No new environment settings or migrations are
+required. The APK was copied byte for byte from the existing signed candidate.
 
 ## Known limitations
 
