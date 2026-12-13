@@ -83,6 +83,37 @@
               <p id="nickname-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
             </form>
           </section>
+          <section class="account-subsection" aria-labelledby="password-settings-title">
+            <h3 id="password-settings-title">Password</h3>
+            <p class="form-hint">Optionally set a password for email sign-in. You can keep using Google. Enter your current password, or confirm with Google first.</p>
+            {% if google_configured %}
+            <form method="post" action="{{ url_for('google_password_reauth') }}" data-auth-submit>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="settings-button quiet-button" type="submit">Confirm with Google</button>
+            </form>
+            {% endif %}
+            {% if password_confirmed %}<p class="settings-feedback" role="status">Google confirmed. You can set your password within five minutes.</p>{% endif %}
+            <form class="settings-form" id="set-password-form" method="post" action="{{ url_for('set_account_password') }}" data-auth-submit>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <label for="settings-current-password">Current password (if you have one)</label>
+              <div class="settings-password-field">
+                <input id="settings-current-password" name="current_password" type="password" autocomplete="current-password" maxlength="128">
+                <button type="button" class="password-visibility" data-password-toggle aria-controls="settings-current-password" aria-label="Show password" aria-pressed="false">Show</button>
+              </div>
+              <label for="settings-new-password">New password</label>
+              <div class="settings-password-field">
+                <input id="settings-new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+                <button type="button" class="password-visibility" data-password-toggle aria-controls="settings-new-password" aria-label="Show password" aria-pressed="false">Show</button>
+              </div>
+              <label for="settings-confirm-password">Confirm new password</label>
+              <div class="settings-password-field">
+                <input id="settings-confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+                <button type="button" class="password-visibility" data-password-toggle aria-controls="settings-confirm-password" aria-label="Show password" aria-pressed="false">Show</button>
+              </div>
+              <button class="settings-button primary-button" type="submit">Set password</button>
+              <p class="settings-feedback" id="password-feedback" role="status" aria-live="polite">{{ password_feedback }}</p>
+            </form>
+          </section>
           <div class="plan-card">
             {% set plan_label = 'ennoicPro' if account.plan == 'pro' else 'freePlan' %}
             {% set plan_status_label = 'subscriptionActive' if account.status == 'active' else 'subscriptionCanceled' if account.status == 'canceled' else 'subscriptionPastDue' if account.plan == 'pro' and account.status == 'past_due' else 'subscriptionFree' %}
@@ -93,8 +124,7 @@
             <p class="settings-feedback" id="account-entitlements-error" role="status" aria-live="polite" hidden></p>
             <button class="subscription-retry" id="account-entitlements-retry" type="button" hidden>Retry</button>
             <div class="ai-usage-block" aria-live="polite">
-              <div class="ai-usage-heading"><span data-i18n="aiRequestUsage">AI requests used</span><strong id="account-ai-percent">0%</strong></div>
-              <div class="usage-track" id="account-ai-progress" role="progressbar" aria-label="AI requests used" data-i18n-aria-label="aiRequestUsage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="account-ai-progress-fill"></span></div>
+              <div class="ai-usage-heading"><span data-i18n="aiRequestsRemaining">AI requests remaining</span><strong id="account-ai-remaining">&mdash;</strong></div>
               <p class="usage-reset" id="account-ai-reset"></p>
             </div>
             <div class="upgrade-prompt" id="account-upgrade-prompt" hidden>

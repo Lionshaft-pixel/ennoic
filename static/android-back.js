@@ -158,7 +158,9 @@
     port.start?.();
   }
 
-  window.EnnoicAndroidBack = { suspendDialog, reset: resetExit };
+  window.EnnoicAndroidBack = { suspendDialog, reset: resetExit,
+    diagnostics: () => ({ supported: true, connected: Boolean(port), ready, awaitingAck: Boolean(pending) }),
+  };
   window.addEventListener("message", receive);
   window.addEventListener("pagehide", () => { if (port) send("reset"); disconnect(); });
   document.addEventListener("visibilitychange", () => {
@@ -170,7 +172,8 @@
   // Interacting with the app cancels an armed exit without affecting scrolling.
   document.addEventListener("pointerdown", resetExit, { passive: true });
   document.addEventListener("input", resetExit, { passive: true });
-  window.navigation?.addEventListener("navigate", () => {
+  window.navigation?.addEventListener("navigate", (event) => {
+    if (event.destination?.sameDocument) { resetExit(); refresh(); return; }
     destroyWatcher();
     ready = false;
     resetExit();
@@ -178,5 +181,5 @@
   new MutationObserver(() => {
     if (modalOpen()) resetExit();
     refresh();
-  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] });
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] });
 })();

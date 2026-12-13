@@ -37,14 +37,15 @@
       {% if auth_notice %}<p class="welcome-message" role="status">{{ auth_notice }}</p>{% endif %}
 
       {% if reset_token %}
-      <form method="post" action="{{ url_for('reset_password', token=reset_token) }}" class="welcome-form">
+      <form method="post" action="{{ url_for('reset_password', token=reset_token) }}" class="welcome-form" data-auth-submit>
         <input type="hidden" name="csrf_token" value="{{ auth_context.csrfToken }}">
         <label for="password">New password</label>
         <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required placeholder="12 to 128 characters">
+        <button type="button" data-password-toggle aria-controls="password" aria-label="Show password" aria-pressed="false">Show</button>
         <button class="welcome-primary" type="submit">Change password</button>
       </form>
       {% elif email_action %}
-      <form method="post" action="{{ url_for('resend_verification' if email_action == 'verify' else 'request_password_reset') }}" class="welcome-form">
+      <form method="post" action="{{ url_for('resend_verification' if email_action == 'verify' else 'request_password_reset') }}" class="welcome-form" data-auth-submit>
         <input type="hidden" name="csrf_token" value="{{ auth_context.csrfToken }}">
         <label for="email">Email</label>
         <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" value="{{ email }}" required placeholder="you@example.com">
@@ -56,7 +57,7 @@
         Continue with Google
       </a>
       <div class="welcome-divider"><span>or use email</span></div>
-      <form method="post" action="{{ url_for('continue_auth') }}" class="welcome-form" data-welcome-email>
+      <form method="post" action="{{ url_for('continue_auth') }}" class="welcome-form" data-auth-submit data-welcome-email>
         <input type="hidden" name="csrf_token" value="{{ auth_context.csrfToken }}">
         <label for="email">Email</label>
         <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" value="{{ email }}" required placeholder="you@example.com">

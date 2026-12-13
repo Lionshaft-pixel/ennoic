@@ -22,17 +22,6 @@ if (emailForm) {
       password.focus();
       return;
     }
-    if (emailForm.checkValidity()) {
-      submit.disabled = true;
-      submit.textContent = "Continuing…";
-    }
-  });
-  const toggle = emailForm.querySelector("[data-password-toggle]");
-  toggle?.addEventListener("click", () => {
-    const show = password.type === "password";
-    password.type = show ? "text" : "password";
-    toggle.textContent = show ? "Hide" : "Show";
-    toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
   });
   // Back/forward cache restores a usable form after returning from navigation.
   window.addEventListener("pageshow", () => {

@@ -4,7 +4,30 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const { isIndiaPricing } = require("../static/pricing-region.js");
+const { isIndiaPricing, displayPrice, quantityLocked } = require("../static/pricing-region.js");
+
+test("regional display uses Paddle totals for India/GST and US base plus variable taxes", () => {
+  const preview = (country, mode, subtotal, total) => ({data: {details: {address: {countryCode: country}, lineItems: [{
+    price: {taxMode: mode}, formattedTotals: {subtotal, total},
+  }]}}});
+  assert.equal(displayPrice(preview("IN", "location", "₹151.69", "₹179.00")).amount, "₹179.00");
+  assert.equal(displayPrice(preview("IN", "location", "₹151.69", "₹179.00")).taxLabel, "Including GST");
+  assert.equal(displayPrice(preview("US", "location", "$4.99", "$5.43")).amount, "$4.99");
+  assert.equal(displayPrice(preview("US", "location", "$4.99", "$4.99")).taxLabel, "+ applicable taxes");
+  assert.equal(displayPrice(preview("DE", "location", "$4.19", "$4.99")).amount, "$4.99");
+  assert.equal(displayPrice(preview("CA", "external", "$4.99", "$5.24")).taxLabel, "+ applicable taxes");
+  assert.equal(displayPrice(preview("US", "internal", "$4.58", "$4.99")).amount, "$4.99");
+  assert.equal(displayPrice(null), null);
+});
+
+test("checkout stays gated unless the provider price itself locks quantity to one", () => {
+  const preview = (minimum, maximum) => ({data: {details: {lineItems: [{price: {quantity: {minimum, maximum}}}]}}});
+  assert.equal(quantityLocked(preview(1, 1)), true);
+  assert.equal(quantityLocked(preview(1, 999999)), false);
+  assert.equal(quantityLocked(preview(0, 1)), false);
+  assert.equal(quantityLocked(preview("1", "1")), false);
+  assert.equal(quantityLocked(null), false);
+});
 
 test("Indian Paddle preview reveals the UPI notice even if browser language is English US", () => {
   const preview = {
@@ -70,7 +93,7 @@ test("pricing and authenticated checkout work with a late-loaded Paddle SDK", as
     addEventListener(type, listener) { listeners.set(type, listener); },
   };
   const window = {
-    EnnoicPricingRegion: { isIndiaPricing }, addEventListener() {},
+    EnnoicPricingRegion: { isIndiaPricing, displayPrice, quantityLocked }, addEventListener() {},
     location: { origin: "https://ennoic.example.test" },
   };
   const context = {
@@ -105,7 +128,7 @@ test("pricing and authenticated checkout work with a late-loaded Paddle SDK", as
       previewCalls.push(value);
       return Promise.resolve({ data: {
         currencyCode: "INR", address: { countryCode: "IN" },
-        details: { lineItems: [{ formattedTotals: { subtotal: "₹179.00" } }] },
+        details: { lineItems: [{ formattedTotals: { subtotal: "₹151.69", total: "₹179.00" }, price: { taxMode: "location", quantity: { minimum: 1, maximum: 1 } } }] },
       } });
     },
     Checkout: { open(value) { checkoutCalls.push(value); } },

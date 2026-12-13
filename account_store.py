@@ -670,14 +670,20 @@ def verify_password(user, password):
     return check_password_hash(encoded_hash, password)
 
 
-def update_password(user_id, password):
+def update_password(user_id, password, *, expected_auth_version=None):
     validate_password(password)
+    condition = ""
+    values = [generate_password_hash(password, method="pbkdf2:sha256:600000"), _now(), user_id]
+    if expected_auth_version is not None:
+        condition = " AND auth_version = ? AND deleted_at IS NULL AND email_verified = 1"
+        values.append(expected_auth_version)
     with connection() as db:
         cursor = db.execute(
-            "UPDATE users SET password_hash = ?, password_changed_at = ?, auth_version = auth_version + 1 WHERE id = ?",
-            (generate_password_hash(password, method="pbkdf2:sha256:600000"), _now(), user_id),
+            "UPDATE users SET password_hash = ?, password_changed_at = ?, auth_version = auth_version + 1 WHERE id = ?" + condition,
+            tuple(values),
         )
-        db.execute("DELETE FROM account_tokens WHERE user_id = ?", (user_id,))
+        if cursor.rowcount:
+            db.execute("DELETE FROM account_tokens WHERE user_id = ?", (user_id,))
     return cursor.rowcount == 1
 
 

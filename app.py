@@ -144,8 +144,8 @@ _dummy_password_hash = generate_password_hash(
     method="pbkdf2:sha256:600000",
 )
 _AUTH_CONTINUE_NOTICE = (
-    "If these details need an email step, check your inbox and spam folder. "
-    "If you already have an account, you can also reset your password."
+    "We couldn't sign you in yet. Check your email and password, or check your inbox "
+    "and spam folder for a verification link. You can reset your password or resend verification below."
 )
 
 
@@ -713,6 +713,14 @@ def settings_page():
             current_user.email, email_verified=current_user.email_verified
         ),
         csrf_token=generate_csrf(),
+        google_configured=_google_oauth_configured(),
+        password_confirmed=_password_setup_authorized(),
+        password_feedback={
+            "confirmed": "Google confirmation complete. Set your password within five minutes.",
+            "failed": "Google confirmation could not be completed. Try again with the same account, or use password reset.",
+            "saved": "Password saved. You can use email and password or continue with Google.",
+            "reauth_required": "Enter your current password or confirm with Google before setting a password.",
+        }.get(request.args.get("password"), ""),
     )
 
 
@@ -821,6 +829,9 @@ def current_entitlements():
 @login_required
 @limiter.limit("10 per hour")
 def create_paddle_checkout_intent():
+    data = _request_data()
+    if data is None or type(data.get("quantity", 1)) is not int or data.get("quantity", 1) != 1:
+        return jsonify({"error": "Ennoic subscriptions are for one account at quantity 1."}), 400
     config = paddle_billing.checkout_configuration()
     if not config["ready"]:
         return jsonify({"error": config["message"] or "Paddle checkout is not configured."}), 503
@@ -829,7 +840,7 @@ def create_paddle_checkout_intent():
     token = account_store.create_paddle_checkout_intent(
         current_user.id, config["environment"], config["price_id"]
     )
-    return jsonify({"checkout_intent": token, "email": current_user.email}), 200
+    return jsonify({"checkout_intent": token, "email": current_user.email, "quantity": 1}), 200
 
 
 @app.route("/checkout/success")
@@ -986,6 +997,18 @@ def login_page():
 def google_login():
     if current_user.is_authenticated:
         return _post_login_redirect()
+    return _begin_google_oauth()
+
+
+@app.route("/auth/google/reauth", methods=["POST"])
+@login_required
+@limiter.limit("5 per 15 minutes")
+def google_password_reauth():
+    session.pop("password_setup_grant", None)
+    return _begin_google_oauth(password_setup=True)
+
+
+def _begin_google_oauth(*, password_setup=False):
     if not _google_oauth_configured():
         return _google_login_error("Google sign-in is not configured. Ask the server administrator.", 503)
 
@@ -994,6 +1017,11 @@ def google_login():
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
     session["google_oauth"] = {"state": state, "nonce": nonce, "verifier": verifier}
+    if password_setup:
+        session["google_oauth"].update({
+            "purpose": "password_setup", "user_id": current_user.id,
+            "auth_version": current_user.auth_version, "started_at": int(time.time()),
+        })
     params = {
         "client_id": _google_oauth_value("CLIENT_ID"),
         "redirect_uri": _trusted_external_url("google_callback"),
@@ -1012,14 +1040,28 @@ def google_login():
 @app.route("/auth/google/callback")
 def google_callback():
     oauth_session = session.pop("google_oauth", None)
+    password_setup = isinstance(oauth_session, dict) and oauth_session.get("purpose") == "password_setup"
+    def oauth_error(message, status=400, **options):
+        if password_setup:
+            return redirect(url_for("settings_page", password="failed") + "#account")
+        return _google_login_error(message, status, **options)
+
+    if password_setup and (
+        not current_user.is_authenticated
+        or oauth_session.get("user_id") != current_user.id
+        or oauth_session.get("auth_version") != current_user.auth_version
+        or not isinstance(oauth_session.get("started_at"), int)
+        or not 0 <= time.time() - oauth_session["started_at"] <= 600
+    ):
+        return redirect(url_for("settings_page", password="failed") + "#account")
     if not _google_oauth_configured():
-        return _google_login_error("Google sign-in is not configured. Ask the server administrator.", 503)
+        return oauth_error("Google sign-in is not configured. Ask the server administrator.", 503)
     if not isinstance(oauth_session, dict) or not secrets.compare_digest(
         str(request.args.get("state", "")), str(oauth_session.get("state", ""))
     ):
-        return _google_login_error("Google sign-in could not be verified. Please try again.")
+        return oauth_error("Google sign-in could not be verified. Please try again.")
     if request.args.get("error") or not request.args.get("code"):
-        return _google_login_error("Google sign-in was cancelled or could not be completed.")
+        return oauth_error("Google sign-in was cancelled or could not be completed.")
 
     redirect_uri = _trusted_external_url("google_callback")
     try:
@@ -1046,23 +1088,37 @@ def google_callback():
         )
     except ImportError as error:
         app.logger.error("google_sign_in_dependency_missing error_type=%s", type(error).__name__)
-        return _google_login_error(
+        return oauth_error(
             "Google sign-in verification is unavailable. Install the app requirements and restart the server.",
             503,
         )
     except (requests.RequestException, ValueError, KeyError, TypeError) as error:
         app.logger.warning("google_sign_in_failed error_type=%s", type(error).__name__)
-        return _google_login_error("Google sign-in could not be completed. Please try again.")
+        return oauth_error("Google sign-in could not be completed. Please try again.")
     except Exception as error:
         # Token verification can raise provider-specific validation errors.
         app.logger.warning("google_sign_in_failed error_type=%s", type(error).__name__)
-        return _google_login_error("Google sign-in could not be verified. Please try again.")
+        return oauth_error("Google sign-in could not be verified. Please try again.")
 
     if claims.get("nonce") != oauth_session.get("nonce"):
-        return _google_login_error("Google sign-in could not be verified. Please try again.")
+        return oauth_error("Google sign-in could not be verified. Please try again.")
     email = claims.get("email")
     if not claims.get("email_verified") or not isinstance(email, str):
-        return _google_login_error("Use a Google account with a verified email address.")
+        return oauth_error("Use a Google account with a verified email address.")
+    if password_setup:
+        try:
+            matches = account_store.normalize_email(email) == current_user.email
+        except ValueError:
+            matches = False
+        if not matches or not isinstance(claims.get("sub"), str) or not claims["sub"]:
+            return redirect(url_for("settings_page", password="failed") + "#account")
+        # A new state/nonce/PKCE-protected Google round trip confirms this account.
+        # No OAuth token is kept in the session, URL or diagnostics.
+        session["password_setup_grant"] = {
+            "user_id": current_user.id, "auth_version": current_user.auth_version,
+            "confirmed_at": int(time.time()),
+        }
+        return redirect(url_for("settings_page", password="confirmed") + "#account")
     try:
         user = account_store.get_user_by_email(email)
         if user is None:
@@ -1075,17 +1131,17 @@ def google_callback():
             elif account_store.verify_email(user["id"]):
                 user = account_store.get_user(user["id"])
         if user is None or not user["email_verified"]:
-            return _google_login_error(
+            return oauth_error(
                 "This email is awaiting verification. Sign in after verifying it.",
                 verification_help=True,
             )
         if user["deleted_at"] is not None:
             if not account_store.cancel_user_deletion(user["id"]):
-                return _google_login_error("This account is past its recovery period and is being deleted.")
+                return oauth_error("This account is past its recovery period and is being deleted.")
             user = account_store.get_user(user["id"])
             session.pop("account_deletion_id", None)
     except ValueError:
-        return _google_login_error("Google returned an invalid email address.")
+        return oauth_error("Google returned an invalid email address.")
 
     login_user(Account(user), fresh=True)
     session["account_auth_version"] = user["auth_version"]
@@ -1274,7 +1330,7 @@ def request_password_reset():
     except ValueError:
         pass
     return _auth_template(
-        auth_notice="If an account matches this address, a password reset email will be sent."
+        auth_notice="If this address is eligible, we'll email a password reset link. Check your inbox and spam folder. You can also continue with Google if that's how you sign in."
     ), 202
 
 
@@ -1304,6 +1360,59 @@ def auth_status():
     if not current_user.is_authenticated:
         return jsonify({"authenticated": False})
     return jsonify({"authenticated": True, "user": {"id": current_user.id, "email": current_user.email}})
+
+
+def _password_setup_authorized():
+    grant = session.get("password_setup_grant")
+    return (
+        current_user.is_authenticated and isinstance(grant, dict)
+        and grant.get("user_id") == current_user.id
+        and grant.get("auth_version") == current_user.auth_version
+        and isinstance(grant.get("confirmed_at"), int)
+        and 0 <= time.time() - grant["confirmed_at"] <= 300
+    )
+
+
+@app.route("/account/set-password", methods=["POST"])
+@app.route("/api/account/password/set", methods=["POST"])
+@login_required
+@limiter.limit("5 per 15 minutes")
+def set_account_password():
+    data = _request_data() if request.is_json else request.form
+    user = _logged_in_user()
+
+    def failure(message, status=400, feedback="failed"):
+        if request.is_json:
+            return jsonify({"error": message}), status
+        return redirect(url_for("settings_page", password=feedback) + "#account", code=303)
+
+    if not data or not user:
+        return failure("Enter password details.")
+    if not (_password_setup_authorized() or account_store.verify_password(user, data.get("current_password"))):
+        return failure("Enter your current password or confirm with Google before setting a password.", 403, "reauth_required")
+    try:
+        password = account_store.validate_password(data.get("new_password"))
+    except ValueError as exc:
+        return failure(str(exc))
+    if password != data.get("confirm_password"):
+        return failure("The new passwords do not match.")
+    # Compare-and-swap makes a grant single-use even across concurrent requests
+    # carrying the same signed session cookie. Other sessions/tokens are revoked.
+    if not account_store.update_password(user["id"], password, expected_auth_version=user["auth_version"]):
+        return failure("Your account changed. Sign in again before setting a password.", 409)
+    updated = account_store.get_user(user["id"])
+    app_launch = session.get("app_launch") is True
+    logout_user()
+    session.clear()
+    if app_launch:
+        session["app_launch"] = True
+    login_user(Account(updated), fresh=True)
+    session["account_auth_version"] = updated["auth_version"]
+    session.permanent = True
+    account_store.record_user_login(updated["id"], request.remote_addr)
+    if request.is_json:
+        return jsonify({"changed": True, "csrf_token": generate_csrf()})
+    return redirect(url_for("settings_page", password="saved") + "#account", code=303)
 
 
 @app.route("/api/account/password", methods=["POST"])

@@ -1,6 +1,6 @@
 /* Shared touch polish; keyboard focus and hover styles remain available. */
 html :is(a, button, input, textarea, select, summary, label, [role="button"], [role="tab"], [role="switch"]) {
-  -webkit-tap-highlight-color: rgb(244 107 52 / 20%);
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Suppress accidental label selection/callouts only on non-editable controls.
@@ -15,16 +15,13 @@ html :is(a, button, input, textarea, select, summary, label, [role="button"], [r
   user-select: text;
   -webkit-touch-callout: default;
 }
-@media (hover: none) and (pointer: coarse) {
-  :where(button, summary, [role="button"], [role="tab"], [role="switch"]):not(:disabled, [aria-disabled="true"]):active {
-    opacity: .75;
-  }
-}
 
 :where(a, button, select, summary, [role="button"], [role="tab"], [role="switch"]):focus-visible {
   outline: 2px solid var(--accent, #f46b34);
   outline-offset: 3px;
 }
+[data-auth-submit][aria-busy="true"] button[type="submit"] { cursor: wait; opacity: .65; }
+.password-visibility { min-height: 36px; padding: 6px 10px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 
 .ennoic-navigation-progress {
   position: fixed;

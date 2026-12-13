@@ -162,6 +162,7 @@ var $ = function (id) { return document.getElementById(id); };
 var pricing = null;
 var authenticated = {{ authenticated|tojson }};
 var paddleReady = false;
+var quantityLocked = false;
 var entitlementState = authenticated ? 'loading' : 'anonymous';
 var entitlementRequest = 0;
 
@@ -170,7 +171,7 @@ function updateUpgradeControl() {
   button.hidden = authenticated && entitlementState !== 'free';
   $('entitlements-loading').hidden = !authenticated || entitlementState !== 'loading';
   $('entitlements-retry').hidden = entitlementState !== 'failed';
-  button.disabled = !pricing || !pricing.checkout_available || !paddleReady;
+  button.disabled = !pricing || !pricing.checkout_available || !paddleReady || !quantityLocked;
 }
 
 function setMsg(message) { $('msg').textContent = message || ''; }
@@ -218,11 +219,14 @@ function render() {
       Paddle.PricePreview({ items: [{ priceId: pricing.paddle.price_id, quantity: 1 }] })
         .then(function (preview) {
           updateIndiaUpiNotice(preview);
-          var lineItems = preview && preview.data && preview.data.details && preview.data.details.lineItems;
-          var line = lineItems && lineItems[0];
-          var formatted = line && line.formattedTotals && line.formattedTotals.subtotal;
-          if (!formatted && line && line.formattedUnitTotals) formatted = line.formattedUnitTotals.subtotal;
-          if (formatted) $('price-amount').textContent = formatted;
+          var display = window.EnnoicPricingRegion.displayPrice(preview);
+          quantityLocked = Boolean(display) && window.EnnoicPricingRegion.quantityLocked(preview);
+          updateUpgradeControl();
+          if (!quantityLocked) setMsg('Checkout is temporarily unavailable. Please try again later.');
+          if (display) {
+            $('price-amount').textContent = display.amount;
+            $('price-sub').textContent = display.taxLabel + '. Final amount confirmed at checkout.';
+          }
           else { $('price-amount').textContent = ''; setMsg('Localized price unavailable. Please try again.'); }
         })
         .catch(function () { $('price-amount').textContent = ''; setMsg('Localized price unavailable. Please try again.'); });
@@ -295,7 +299,7 @@ window.addEventListener('pageshow', function (event) { if (event.persisted) load
 $('upgrade').onclick = function () {
   if (!authenticated) { window.location.assign('/login'); return; }
   if (entitlementState !== 'free') return;
-  if (!pricing || !pricing.checkout_available || !paddleReady) return;
+  if (!pricing || !pricing.checkout_available || !paddleReady || !quantityLocked) return;
   $('upgrade').disabled = true;
   setMsg('Preparing secure checkout…');
   fetch('/api/paddle/checkout-intent', {
@@ -310,7 +314,7 @@ $('upgrade').onclick = function () {
       items: [{ priceId: pricing.paddle.price_id, quantity: 1 }],
       customer: { email: body.email },
       customData: { ennoic_checkout_intent: body.checkout_intent },
-      settings: { displayMode: 'overlay', variant: 'one-page', theme: 'dark', successUrl: window.location.origin + '/checkout/success' }
+      settings: { displayMode: 'overlay', variant: 'one-page', theme: 'dark', allowLogout: false, successUrl: window.location.origin + '/checkout/success' }
     });
   }).catch(function (error) { setMsg(error.message || 'Could not start checkout.'); })
     .finally(function () { $('upgrade').disabled = false; });

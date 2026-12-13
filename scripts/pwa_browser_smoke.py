@@ -105,7 +105,7 @@ def main():
 
         def worker_response():
             # Change actual response bytes without retaining a file-based v1 ETag.
-            response = Response(worker_source.replace("${CACHE_PREFIX}v1", f"${{CACHE_PREFIX}}v{version['number']}"),
+            response = Response(worker_source.replace("${CACHE_PREFIX}v2", f"${{CACHE_PREFIX}}v{version['number']}"),
                                 mimetype="application/javascript")
             response.headers["Cache-Control"] = "no-cache, max-age=0, must-revalidate"
             response.headers["Service-Worker-Allowed"] = "/"
@@ -280,7 +280,8 @@ def main():
                 assert page.evaluate("fetch('/api/auth/me').then(r => r.json()).then(j => j.authenticated)") is True
                 page.locator('#settings-sign-out-form button').click()
                 confirmation(page).locator("[data-confirmation-accept]").click()
-                expect(page.locator("html.ennoic-landing-document")).to_be_attached()
+                # Offline recovery uses the installed-app /app launch target.
+                expect(page.locator("[data-app-welcome]")).to_be_visible()
                 assert page.evaluate("fetch('/api/auth/me').then(r => r.json()).then(j => j.authenticated)") is False
                 results["logout"] = "passed through existing settings form"
                 page.close()
@@ -386,7 +387,7 @@ def main():
                     app_page.goto(origin + "/pricing")
                     assert app_page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, height)
                     button = app_page.locator("button, a[href]").filter(visible=True).first
-                    assert button.evaluate("element => getComputedStyle(element).webkitTapHighlightColor") == "rgba(244, 107, 52, 0.2)"
+                    assert button.evaluate("element => getComputedStyle(element).webkitTapHighlightColor") == "rgba(0, 0, 0, 0)"
                     button.focus()
                     # Keyboard focus style remains authored; touch suppression
                     # must not erase the focus-visible rule.

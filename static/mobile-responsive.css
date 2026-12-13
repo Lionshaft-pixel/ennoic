@@ -57,7 +57,7 @@
   [role="button"],
   [role="tab"],
   [role="switch"] {
-    -webkit-tap-highlight-color: rgb(244 107 52 / 20%);
+    -webkit-tap-highlight-color: transparent;
   }
 
   html.ennoic-landing-document {

@@ -90,13 +90,7 @@
       status.textContent = t(statusKey);
       const quota = data.usage.ai_requests;
       $("manage-paddle-subscription").hidden = data.provider !== "paddle";
-      const percent = quota.limit > 0
-        ? Math.min(100, (quota.used / quota.limit) * 100)
-        : 100;
-      const shownPercent = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(percent);
-      $("account-ai-percent").textContent = `${shownPercent}%`;
-      $("account-ai-progress").setAttribute("aria-valuenow", String(percent));
-      $("account-ai-progress-fill").style.width = `${percent}%`;
+      $("account-ai-remaining").textContent = new Intl.NumberFormat(language).format(Math.max(0, quota.limit - quota.used));
       const resetDate = new Date(quota.resets_at);
       const resetLabel = Number.isNaN(resetDate.valueOf())
         ? ""
@@ -125,9 +119,43 @@
     let data;
     try { data = await response.json(); } catch { throw new Error(t("unreadableResponse")); }
     if (!response.ok) throw new Error(data.error || t("accountSaveFailed"));
-    if (data.csrf_token) document.querySelector('meta[name="csrf-token"]').content = data.csrf_token;
+    if (data.csrf_token) {
+      document.querySelector('meta[name="csrf-token"]').content = data.csrf_token;
+      document.querySelectorAll('input[name="csrf_token"]').forEach(input => {
+        input.value = data.csrf_token;
+        input.defaultValue = data.csrf_token;
+      });
+    }
     return data;
   }
+
+  $("set-password-form").addEventListener("submit", async event => {
+    if (!window.EnnoicAuthForms) return;
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!window.EnnoicAuthForms.begin(form)) return;
+    $("password-feedback").textContent = "";
+    try {
+      await postJSON("/api/account/password/set", {
+        current_password: $("settings-current-password").value,
+        new_password: $("settings-new-password").value,
+        confirm_password: $("settings-confirm-password").value,
+      });
+      form.reset();
+      for (const input of form.querySelectorAll('input[autocomplete$="password"]')) input.type = "password";
+      for (const button of form.querySelectorAll("[data-password-toggle]")) {
+        button.textContent = "Show";
+        button.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-label", "Show password");
+      }
+      $("password-feedback").textContent = "Password saved. You can use email and password or continue with Google.";
+    } catch (error) {
+      $("password-feedback").textContent = error.message || "We couldn't set your password. Please try again.";
+    } finally {
+      window.EnnoicAuthForms.end(form);
+    }
+  });
+  if (window.location.hash === "#account") selectSection("account");
 
   $("manage-paddle-subscription").addEventListener("click", async () => {
     const button = $("manage-paddle-subscription");

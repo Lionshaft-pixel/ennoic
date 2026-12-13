@@ -44,6 +44,7 @@ function openEmailModal({ title, action, submitLabel }) {
   heading.style.cssText = "margin:0 0 18px;font:italic 400 36px/1.1 'Instrument Serif',Georgia,serif";
 
   const form = document.createElement("form");
+  form.dataset.authSubmit = "";
   form.method = "post";
   form.action = action;
   form.style.cssText = "display:flex;flex-direction:column;gap:12px";
@@ -107,6 +108,7 @@ function showResetForm() {
   heading.textContent = "Choose a new password";
   heading.style.cssText = "margin:0 0 20px;font:italic 400 38px/1.08 'Instrument Serif',Georgia,serif;color:#fff";
   const form = document.createElement("form");
+  form.dataset.authSubmit = "";
   form.method = "post";
   form.action = "/auth/password-reset/" + encodeURIComponent(authContext.resetToken);
   form.style.cssText = "display:flex;flex-direction:column;gap:12px";
@@ -134,6 +136,7 @@ function showResetForm() {
   submit.style.cssText = "height:52px;margin-top:8px;border:0;border-radius:999px;background:#f6e73b;color:#1a1200;font-size:16px;font-weight:700";
   form.append(token, label, password, submit);
   card.append(heading, form);
+  window.EnnoicAuthForms?.addPasswordToggle(password);
   addMessage(card, authContext.error, true);
   addMessage(card, authContext.notice, false);
   password.focus();
@@ -159,15 +162,6 @@ if (card && authContext.resetToken) {
     token.name = "csrf_token";
     token.value = csrfToken;
     credentialForm.append(token);
-  }
-  const passwordToggle = card.querySelector("[data-password-toggle]");
-  if (password && passwordToggle) {
-    passwordToggle.addEventListener("click", () => {
-      const showPassword = password.type === "password";
-      password.type = showPassword ? "text" : "password";
-      passwordToggle.textContent = showPassword ? "Hide" : "Show";
-      passwordToggle.setAttribute("aria-label", showPassword ? "Hide password" : "Show password");
-    });
   }
 
   addMessage(card, authContext.error, true);
@@ -240,6 +234,11 @@ if (card && authContext.resetToken) {
       password.addEventListener("input", () => password.setCustomValidity(""), { once: true });
       return;
     }
-    HTMLFormElement.prototype.submit.call(visibleForm);
+    if (window.EnnoicAuthForms && !window.EnnoicAuthForms.begin(visibleForm)) return;
+    try { HTMLFormElement.prototype.submit.call(visibleForm); }
+    catch {
+      window.EnnoicAuthForms?.end(visibleForm);
+      addMessage(card, "We couldn't continue. Please try again.", true);
+    }
   }, true);
 }

@@ -527,6 +527,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     // credentials before displaying it so an early tap includes CSRF protection.
     const credentialForm = doc.querySelector('form[action="/auth/continue"]');
     if (credentialForm) {
+      credentialForm.dataset.authSubmit = '';
       const token = doc.createElement('input');
       token.type = 'hidden';
       token.name = 'csrf_token';

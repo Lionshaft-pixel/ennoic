@@ -159,6 +159,8 @@ def _item_price_id(data):
     items = data.get("items")
     if not isinstance(items, list) or not items:
         return None
+    if len(items) != 1 or not isinstance(items[0], dict) or type(items[0].get("quantity")) is not int or items[0]["quantity"] != 1:
+        return None
     identifiers = set()
     for item in items:
         if not isinstance(item, dict):

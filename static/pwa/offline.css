@@ -1,9 +1,15 @@
-:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0b0504; color: #f6efe9; }
+:root { color-scheme: dark; font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: #0b0504; color: #fff7ee; }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
-main { max-width: 420px; text-align: center; }
-img { max-width: 100%; height: auto; }
-h1 { margin-top: 32px; font-size: 28px; }
-p { color: #d6c5b8; line-height: 1.6; }
-a { display: inline-block; margin-top: 12px; padding: 12px 22px; border-radius: 12px; background: #e8650f; color: #0b0504; font-weight: 700; text-decoration: none; }
-a:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: max(32px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); background: radial-gradient(ellipse at 50% 30%, #341607 0, transparent 65%), #0b0504; }
+main { width: min(100%, 460px); text-align: center; }
+.offline-brand { display: inline-block; color: #fff7ee; text-decoration: none; font-size: 30px; font-weight: 750; letter-spacing: -.07em; }
+.offline-brand span { color: #f6e73b; }
+.offline-orbit { display: grid; place-items: center; width: 80px; height: 80px; margin: 46px auto 28px; border: 1px solid #80512d; border-radius: 50%; background: #251208; color: #ffd9a8; box-shadow: 0 0 45px #e8650f18; }
+.offline-eyebrow { color: #d5a477; font-size: 10px; font-weight: 700; letter-spacing: .2em; }
+h1 { margin: 14px 0 18px; font: italic 400 clamp(44px, 11vw, 62px)/1.08 "Instrument Serif", Georgia, serif; letter-spacing: -.035em; }
+p { line-height: 1.65; }
+.offline-description { margin: 0 auto; max-width: 34em; color: #d6c5b8; font-size: 15px; }
+.offline-retry { display: inline-flex; align-items: center; justify-content: center; gap: 24px; min-height: 48px; margin-top: 30px; padding: 13px 28px; border: 1px solid #f6e73b; border-radius: 999px; background: #f6e73b; color: #1a1200; font-size: 14px; font-weight: 700; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+a:focus-visible { outline: 3px solid #ffd9a8; outline-offset: 5px; }
+#network-status { min-height: 26px; margin: 18px 0 8px; color: #f6e73b; font-size: 13px; }
+.offline-note { max-width: 30em; margin: 0 auto; color: #b4a194; font-size: 12px; }

@@ -101,6 +101,19 @@ test("ordinary browser and unbridged PWA navigation have no watcher or history c
   assert.equal(unsupported.live().length, 0);
 });
 
+test("late port delivery after OAuth can reconnect and diagnostics expose no handshake secrets", () => {
+  const state = setup();
+  state.hello();
+  state.advance(751);
+  assert.equal(state.live().length, 0);
+  state.hello();
+  state.ack();
+  assert.equal(state.live().length, 1);
+  const diagnostic = state.window.EnnoicAndroidBack.diagnostics();
+  assert.equal(diagnostic.ready, true);
+  assert.equal(Object.keys(diagnostic).sort().join(","), "awaitingAck,connected,ready,supported");
+});
+
 test("port transfer rejects synthetic, framed, foreign-origin and nonempty window messages", () => {
   const state = setup();
   for (const invalid of [

@@ -10,11 +10,14 @@
 </head>
 <body>
   <main>
-    <img src="/static/email/ennoic-logo.png" alt="Ennoic" width="236" height="63">
+    <a class="offline-brand" href="/app" aria-label="Ennoic home">ennoic<span aria-hidden="true">.</span></a>
+    <div class="offline-orbit" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 2l20 20M8.5 8.5a7 7 0 0 1 10.4 2.4M5 12a10 10 0 0 0-2 2m5-6a13 13 0 0 1 13 4M10 15a3 3 0 0 1 4 0M12 19h.01"/></svg></div>
+    <p class="offline-eyebrow">A MOMENT TO RECONNECT</p>
     <h1>You're offline</h1>
-    <p>Reconnect to use your tasks and AI chat. Your account data is available when you're back online.</p>
-    <a href="/">Try again</a>
+    <p class="offline-description">Your space will be here when you're back. Check your connection to continue with your tasks and AI chat.</p>
+    <a class="offline-retry" href="/app">Try again <span aria-hidden="true">↗</span></a>
     <p id="network-status" role="status" aria-live="polite"></p>
+    <p class="offline-note">For your privacy, account content isn't stored on this offline page.</p>
   </main>
 </body>
 </html>

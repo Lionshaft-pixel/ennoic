@@ -16,6 +16,30 @@ import paddle_billing
 
 
 class PaddleBillingTests(unittest.TestCase):
+    def test_only_one_subscription_item_at_quantity_one_can_grant_access(self):
+        for quantity in (0, 2, True, "1", None):
+            event = self.subscription_event(event_id="evt_quantity_" + str(quantity))
+            event["data"]["items"][0]["quantity"] = quantity
+            body, signature = self.signed(event)
+            with self.subTest(quantity=quantity):
+                self.assertFalse(paddle_billing.process_webhook(body, signature))
+        event = self.subscription_event()
+        event["data"]["items"] *= 2
+        self.assertIsNone(paddle_billing._item_price_id(event["data"]))
+        event["data"]["items"] = [{"price": {"id": "pri_sandbox_monthly"}}]
+        self.assertIsNone(paddle_billing._item_price_id(event["data"]))
+        self.assertIsNone(account_store.get_paddle_subscription(self.user["id"], "sandbox"))
+
+    def test_checkout_intent_rejects_quantity_tampering(self):
+        client = app_module.app.test_client()
+        client.post("/auth/login", data={"email": self.user["email"], "password": "correct-horse-battery-7"})
+        for quantity in (0, 2, True, "1", None):
+            with self.subTest(quantity=quantity):
+                self.assertEqual(client.post("/api/paddle/checkout-intent", json={"quantity": quantity}).status_code, 400)
+        response = client.post("/api/paddle/checkout-intent", json={"quantity": 1})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["quantity"], 1)
+
     def test_paddle_styles_are_allowed_only_on_payment_pages_without_weakening_script_policy(self):
         client = app_module.app.test_client()
         pricing = client.get("/pricing")
@@ -831,7 +855,7 @@ class PaddleBillingTests(unittest.TestCase):
         event = {"event_id": "evt_txn_paid", "event_type": "transaction.paid", "occurred_at": now,
                  "data": {"id": "txn_test", "customer_id": "ctm_test", "subscription_id": "sub_test",
                           "status": "completed", "custom_data": {"ennoic_checkout_intent": token},
-                          "items": [{"price": {"id": "pri_sandbox_monthly"}}]}}
+                          "items": [{"price": {"id": "pri_sandbox_monthly"}, "quantity": 1}]}}
         body, signature = self.signed(event)
         self.assertTrue(paddle_billing.process_webhook(body, signature))
         self.assertFalse(paddle_billing.process_webhook(body, signature))

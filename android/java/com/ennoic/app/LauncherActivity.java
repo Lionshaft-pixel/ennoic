@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.widget.ImageView;
 import android.widget.Toast;
+import android.util.Log;
 
 import androidx.browser.customtabs.CustomTabsCallback;
 import androidx.browser.customtabs.CustomTabsClient;
@@ -48,8 +49,10 @@ public final class LauncherActivity extends Activity {
     private static final String LAUNCHED_KEY = "ennoic.browserLaunched";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final RootBackState backState = new RootBackState();
+    private final ChannelRecoveryState channelRecovery = new ChannelRecoveryState();
     private final SecureRandom random = new SecureRandom();
     private final Runnable resetTimer = this::resetExit;
+    private final Runnable channelRetry = this::retryChannel;
     private CustomTabsSession session;
     private CustomTabsServiceConnection connection;
     private PwaWrapperSplashScreenStrategy splash;
@@ -71,25 +74,28 @@ public final class LauncherActivity extends Activity {
             if (relation != CustomTabsService.RELATION_USE_AS_ORIGIN
                     || !ORIGIN.equals(requestedOrigin)) return;
             validated = result;
-            requestChannel();
+            Log.i("EnnoicBack", "origin_validation accepted=" + result);
+            if (result && navigationFinished) startChannelRecovery();
         }
 
         @Override
         public void onNavigationEvent(int event, Bundle extras) {
             if (event == NAVIGATION_STARTED) {
+                handler.removeCallbacks(channelRetry);
+                channelRecovery.reset();
                 navigationFinished = false;
                 channelRequested = false;
                 nonce = null;
                 resetExit();
             } else if (event == NAVIGATION_FINISHED) {
                 navigationFinished = true;
-                requestChannel();
+                startChannelRecovery();
             } else if (event == TAB_HIDDEN) {
                 resetExit();
             } else if (event == TAB_SHOWN && browserLaunched && navigationFinished) {
                 nonce = null;
                 channelRequested = false;
-                requestChannel();
+                startChannelRecovery();
             }
         }
 
@@ -135,12 +141,16 @@ public final class LauncherActivity extends Activity {
                 if (!"reset".equals(action) && !"root".equals(action) && !"exit".equals(action)) return;
                 lastRequestId = requestId;
                 if ("reset".equals(action)) {
+                    if (!channelRecovery.isConfirmed()) Log.i("EnnoicBack", "channel_confirmed");
+                    channelRecovery.confirm();
+                    handler.removeCallbacks(channelRetry);
                     resetExit();
                     reply(requestId, "reset");
                     return;
                 }
                 ActivityManager.AppTask task = findOwnedTask();
                 if (task == null) {
+                    Log.i("EnnoicBack", "root_unavailable_owned_task");
                     resetExit();
                     reply(requestId, "unavailable");
                     return;
@@ -156,6 +166,7 @@ public final class LauncherActivity extends Activity {
                 exitToast = Toast.makeText(getApplicationContext(),
                         "Press back again to exit", Toast.LENGTH_SHORT);
                 exitToast.show();
+                Log.i("EnnoicBack", "root_exit_armed");
                 handler.postDelayed(resetTimer, RootBackState.WINDOW_MILLIS);
                 reply(requestId, "armed");
             } catch (JSONException | SecurityException ignored) {
@@ -249,6 +260,30 @@ public final class LauncherActivity extends Activity {
         if (!validated || !navigationFinished || session == null || channelRequested) return;
         // The target origin prevents channel delivery to Google or checkout pages.
         channelRequested = session.requestPostMessageChannel(ORIGIN, ORIGIN, new Bundle());
+        Log.i("EnnoicBack", "channel_request accepted=" + channelRequested);
+    }
+
+    private void startChannelRecovery() {
+        handler.removeCallbacks(channelRetry);
+        channelRecovery.reset();
+        scheduleChannelRetry();
+    }
+
+    private void scheduleChannelRetry() {
+        if (!validated || !navigationFinished || session == null || isFinishing() || isDestroyed()) return;
+        long delay = channelRecovery.nextDelayMillis();
+        if (delay >= 0) handler.postDelayed(channelRetry, delay);
+    }
+
+    private void retryChannel() {
+        if (!validated || !navigationFinished || session == null || channelRecovery.isConfirmed()) return;
+        // Replacing the browser channel recovers missed port delivery and service
+        // rebinding after OAuth. Origin targeting still excludes provider pages.
+        channelRequested = false;
+        nonce = null;
+        resetExit();
+        requestChannel();
+        scheduleChannelRetry();
     }
 
     private ActivityManager.AppTask findOwnedTask() {
@@ -302,6 +337,7 @@ public final class LauncherActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(channelRetry);
         resetExit();
         nonce = null;
         session = null;

@@ -2,7 +2,7 @@
 
 // Bump this version whenever any of these public offline resources changes.
 const CACHE_PREFIX = "ennoic-public-offline-";
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const OFFLINE_URL = "/offline";
 const PUBLIC_ASSETS = [
   OFFLINE_URL,

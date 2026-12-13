@@ -9,3 +9,5 @@
 @media(max-width:440px){.upgrade-prompt{align-items:flex-start;flex-direction:column}.ai-usage-block{padding:14px}}
 .plan-status-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px}.plan-status-separator{color:var(--settings-muted);font-size:18px}.plan-status-line .plan-pill{white-space:nowrap}
 .subscription-loading{color:var(--settings-muted);font-size:12px}.subscription-retry{padding:4px 8px;border:0;background:transparent;color:var(--settings-muted);font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.subscription-retry:hover{color:var(--settings-text)}
+
+.settings-password-field{display:flex;gap:8px;min-width:0}.settings-password-field input{min-width:0;flex:1}.settings-password-field .password-visibility{flex:none;min-height:44px;min-width:52px;border-color:var(--settings-border);color:var(--settings-muted)}
