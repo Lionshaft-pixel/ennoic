@@ -346,19 +346,19 @@ body [data-canvas-width] > main {
 <section style="flex: 1 1 380px; min-width: 0; max-width: 460px; box-sizing: border-box; padding: 28px; border-radius: 28px; background: rgba(24, 8, 3, 0.62); border: 1px solid rgba(255, 190, 120, 0.28); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45)" aria-label="Account access">
 
 
-<form style="display: flex; flex-direction: column; gap: 16px">
+<form method="post" action="/auth/continue" style="display: flex; flex-direction: column; gap: 16px">
 
 <h2 style="margin: 0 0 4px; font-family:'Franklin Gothic Medium', 'Arial Narrow', Arial, sans-serif; font-weight: 400; font-size: 30px; line-height: 1.08; color: #ffffff">Sign up or Sign in</h2>
 
 <div style="display: flex; flex-direction: column; gap: 8px">
 <label for="email" style="font-size: 13px; font-weight: 600; color: rgba(255, 238, 226, 0.92)">Email</label>
-<input id="email" type="email" autocomplete="email" placeholder="you@company.com" style="height: 48px; box-sizing: border-box; padding: 0 16px; border-radius: 14px; border: 1px solid rgba(255, 206, 160, 0.3); background: rgba(8, 3, 1, 0.55); color: #ffffff; font-family: inherit; font-size: 15px">
+<input id="email" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@company.com" style="height: 48px; box-sizing: border-box; padding: 0 16px; border-radius: 14px; border: 1px solid rgba(255, 206, 160, 0.3); background: rgba(8, 3, 1, 0.55); color: #ffffff; font-family: inherit; font-size: 15px">
 </div>
 
 <div style="display: flex; flex-direction: column; gap: 8px">
 <label for="password" style="font-size: 13px; font-weight: 600; color: rgba(255, 238, 226, 0.92)">Password</label>
 <div style="position: relative">
-<input id="password" type="password" autocomplete="current-password" placeholder="Your password" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 76px 0 16px; border-radius: 14px; border: 1px solid rgba(255, 206, 160, 0.3); background: rgba(8, 3, 1, 0.55); color: #ffffff; font-family: inherit; font-size: 15px">
+<input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required placeholder="Your password" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 76px 0 16px; border-radius: 14px; border: 1px solid rgba(255, 206, 160, 0.3); background: rgba(8, 3, 1, 0.55); color: #ffffff; font-family: inherit; font-size: 15px">
 <button type="button" aria-label="Show password" data-password-toggle style="position: absolute; right: 6px; top: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: #ffd9a8; font-size: 13px; font-weight: 600">Show</button>
 </div>
 </div>

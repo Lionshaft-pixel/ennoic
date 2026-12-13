@@ -1136,12 +1136,14 @@ def continue_auth():
     # cannot reveal account existence or whether a password matched.
     if user is not None:
         if not account_store.verify_password(user, password):
+            app.logger.warning("account_authentication_failed endpoint=continue_auth reason=password_mismatch")
             if not _email_delivery_configured():
                 return _auth_template(
                     auth_error="Account email delivery is temporarily unavailable. Please try again later."
                 ), 503
             return _auth_template(auth_notice=_AUTH_CONTINUE_NOTICE, verification_help=True), 202
         if not user["email_verified"]:
+            app.logger.warning("account_authentication_failed endpoint=continue_auth reason=unverified_account")
             if not _email_delivery_configured():
                 return _auth_template(
                     auth_error="Account email delivery is temporarily unavailable. Please try again later."
@@ -1159,6 +1161,7 @@ def continue_auth():
         notify_discord("login")
         return _post_login_redirect()
 
+    app.logger.warning("account_authentication_failed endpoint=continue_auth reason=user_not_found")
     if not _email_delivery_configured():
         return _auth_template(
             auth_error="Account email delivery is temporarily unavailable. Please try again later."
@@ -1199,8 +1202,16 @@ def login():
         user is None and isinstance(password, str)
         and check_password_hash(_dummy_password_hash, password)
     ):
+        app.logger.warning(
+            "account_authentication_failed endpoint=login reason=%s",
+            "user_not_found" if user is None else "password_mismatch",
+        )
         return _auth_template(auth_error="Email or password is incorrect."), 401
     if user is None or not user["email_verified"]:
+        app.logger.warning(
+            "account_authentication_failed endpoint=login reason=%s",
+            "user_not_found" if user is None else "unverified_account",
+        )
         return _auth_template(auth_error="Email or password is incorrect."), 401
     if user["deleted_at"] is not None:
         if not account_store.cancel_user_deletion(user["id"]):

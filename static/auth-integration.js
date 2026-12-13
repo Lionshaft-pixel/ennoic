@@ -24,22 +24,6 @@ function addMessage(container, message, isError) {
   container.insertBefore(notice, container.firstChild);
 }
 
-function postForm(action, values) {
-  const form = document.createElement("form");
-  form.method = "post";
-  form.action = action;
-  form.hidden = true;
-  for (const [name, value] of Object.entries({ csrf_token: csrfToken, ...values })) {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = name;
-    input.value = value;
-    form.append(input);
-  }
-  document.body.append(form);
-  HTMLFormElement.prototype.submit.call(form);
-}
-
 function closeModal(overlay) {
   overlay.remove();
   overlay.authReturnFocus?.focus();
@@ -158,7 +142,23 @@ function showResetForm() {
 if (card && authContext.resetToken) {
   showResetForm();
 } else if (card) {
+  const email = card.querySelector("#email");
   const password = card.querySelector("#password");
+  const credentialForm = email?.closest("form");
+  if (credentialForm && credentialForm.contains(password)) {
+    // Submit the visible credential fields so browsers associate saved and
+    // updated passwords with this form. Never copy a password into hidden inputs.
+    credentialForm.method = "post";
+    credentialForm.action = "/auth/continue";
+    email.name = "email";
+    password.name = "password";
+    password.autocomplete = authContext.activeForm === "register" ? "new-password" : "current-password";
+    const token = document.createElement("input");
+    token.type = "hidden";
+    token.name = "csrf_token";
+    token.value = csrfToken;
+    credentialForm.append(token);
+  }
   const passwordToggle = card.querySelector("[data-password-toggle]");
   if (password && passwordToggle) {
     passwordToggle.addEventListener("click", () => {
@@ -239,9 +239,6 @@ if (card && authContext.resetToken) {
       password.addEventListener("input", () => password.setCustomValidity(""), { once: true });
       return;
     }
-    postForm("/auth/continue", {
-      email: email.value,
-      password: password.value,
-    });
+    HTMLFormElement.prototype.submit.call(visibleForm);
   }, true);
 }
