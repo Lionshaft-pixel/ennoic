@@ -4,7 +4,8 @@ Deployed fix: **`fb61aa630f152ee8c3efb9c40051b8ed57e69193`** on `vibecoded`.
 Render reports success. All **23 production HTTP/security/asset checks** passed,
 including both cookie deletions, anonymous direct login, CSRF, no-cache headers
 and exact deployed assets. Google initiation still passes state/nonce, PKCE and
-HTTPS callback checks. Confirmation from the owner's affected browser is pending.
+HTTPS callback checks. The owner retested the affected PC after a fresh sign-in
+and confirmed it now stays signed out when retrying Get Started and `/login`.
 No real production-account credentials were used by the automated checks.
 
 ## Reproduction and cause
