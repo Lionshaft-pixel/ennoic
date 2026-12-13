@@ -1,11 +1,11 @@
 # Ennoic v0.3.1 — 13 December 2026
 
-The coordinated update is based on `origin/vibecoded` at `46f6e0a` in
-`.codex/worktrees/v031` and is committed to `vibecoded` with `[skip render]`.
-Web rollout is held until the owner confirms Paddle's
-minimum and maximum quantity are both 1. The new checkout guard deliberately
-disables purchases while the provider price still permits other quantities.
-The signed Android candidate is local and **UNVERIFIED: do not distribute**.
+The reviewed update `dd22412` is deployed on Render via empty trigger commit
+`58a7318d945157c36aaf0a5c1d75175fffad8ea5` from `vibecoded`. The trigger's Git
+tree is identical to `dd22412`; it changes no files. Render reports success.
+The owner completed the quantity-only dashboard change, and production Paddle
+previews now confirm minimum 1 / maximum 1. The signed Android candidate remains
+local and **UNVERIFIED: do not distribute**. Direct APK download remains disabled.
 
 ## Changes
 
@@ -73,12 +73,15 @@ bug. Paddle already calculates ₹179 gross; the evidence does not justify chang
 any amount or tax mode. A preview uses Paddle's calculation engine, but this is
 not a completed real checkout or charge verification.
 
-At inspection, the production price allowed minimum 1 / maximum 999999. Paddle's
+At initial inspection, the production price allowed minimum 1 / maximum 999999. Paddle's
 documented overlay settings do not provide a switch to disable quantity editing;
 the provider price itself must enforce the range. The owner approved **only**
-changing those two limits to 1 and will make that change in the dashboard.
-**Do not request or configure a live API key.** Confirmation/read-only recheck of
-the new limits is pending. Keep the base price, regional overrides and tax mode.
+changing those two limits to 1 and completed that change in the dashboard.
+**Do not request or configure a live API key.** Fresh read-only production previews
+independently verified both limits are 1. A quantity-2 preview returns HTTP400
+with `transaction_item_quantity_out_of_range`. Base USD499 minor units, regional
+amounts and `location` tax mode remain unchanged. No credentials were requested
+or configured for this check; it used the website's existing public client token.
 
 References: [Paddle automatic tax localization](https://developer.paddle.com/changelog/2025/automatic-tax-inclusive-exclusive-prices/),
 [PricePreview](https://developer.paddle.com/paddle-js/methods/paddle-pricepreview/),
@@ -102,6 +105,8 @@ Browser error reporting avoids credential values and token URLs.
 | Android Gradle | `assembleRelease lintRelease testReleaseUnitTest` passed; 0 lint errors, 25 existing/generated warnings. Gradle's unit target has no sources; JVM checks ran separately |
 | APK | Package/version/min/target SDK checked; alignment and v2/v3 signing verified, including API24–36 verification; no debuggable manifest flag |
 | Production read-only | `/healthz`, `/readyz` and assetlinks returned 200; the release certificate is present for `com.ennoic.app` verified origin messaging |
+| Post-deployment production | All 37 HTTP/security/asset checks passed: public pages, exact approved static assets, login CSRF/cookie protections, uniform invalid-credential response, invalid-email validation, anonymous account/billing guards, Google state/nonce/PKCE/HTTPS callback, offline v2, disabled APK download and release DAL |
+| Live regional pricing | Deployed pricing controller evaluated with fresh production Paddle previews for India, two US states, Germany, Canada and Australia; India displays ₹179.00 including GST, US $4.99 + applicable taxes. Provider quantity2 rejection and frontend fail-closed behavior passed; no checkout opened |
 | Source | Python compilation, changed JavaScript syntax checks and `git diff --check` passed |
 
 WebKit/mobile emulation is not a physical iPhone. Modeled native browser tests
@@ -140,7 +145,7 @@ and [TWA messaging](https://developer.chrome.com/docs/android/post-message-twa).
 
 The Realme Pad X / Android12 is not currently connected (`adb devices -l` empty).
 USB testing is now required. Run full acceptance against the deployed v0.3.1 web
-assets after the quantity prerequisite is complete:
+assets now that the quantity prerequisite is complete:
 
 1. Connect and authorize USB debugging. Inspect the installed package/version,
    signing identity and Chrome version before installing; retain app data.
@@ -164,11 +169,16 @@ pass. Existing Download for Android remains disabled with no URL.
 
 ## Web rollout versus APK rebuild
 
-The coordinated commit uses Render's documented `[skip render]` marker, so code
-can land on `vibecoded` without temporarily disabling production checkout.
-After dashboard quantity confirmation and a read-only preview recheck, trigger
-Render's **Deploy latest commit** (or a normal follow-up commit). No auto-deploy
-setting was changed. See [Render skip-deploy documentation](https://render.com/docs/deploys#skipping-an-auto-deploy).
+The original coordinated commit used Render's documented `[skip render]` marker
+to hold rollout until quantity limits were correct. After owner confirmation and
+the read-only provider recheck, empty commit `58a7318` triggered the existing
+Git-to-Render deployment pipeline. Its tree hash
+`28ee0b3658919af3d90f102497aa1382956fb923` matches `dd22412` exactly. No auto-deploy
+setting, secret or application file was changed by the trigger. Render's
+deployment record reports success, and the served changed static assets match
+the approved source. A later documentation-only commit records these results
+with `[skip render]` and does not redeploy the application.
+See [Render skip-deploy documentation](https://render.com/docs/deploys#skipping-an-auto-deploy).
 Retain existing Brevo,
 Google, Paddle and public-origin configuration; no new secrets or migration are
 required. Verify health/readiness, auth/settings/pricing/offline assets and DAL.
