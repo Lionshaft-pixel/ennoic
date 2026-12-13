@@ -297,6 +297,10 @@ def main():
                 download = mobile_page.get_by_role("link", name="Download for Android", exact=True)
                 expect(download).to_be_visible()
                 expect(download).to_have_attribute("href", "/downloads/ennoic-0.3.1.apk")
+                assert not download.evaluate("e => Boolean(e.closest('footer'))")
+                bounds = download.bounding_box()
+                assert 0 <= bounds["y"] and bounds["y"] + bounds["height"] <= mobile_page.viewport_size["height"]
+                expect(mobile_page.get_by_role("link", name="Get started free", exact=True)).to_have_attribute("href", "/login?form=register")
                 expect(mobile_page.locator("#ennoic-android-release-help")).to_contain_text("physical-device testing is pending")
                 with mobile_page.expect_download() as pending_download:
                     download.click()
