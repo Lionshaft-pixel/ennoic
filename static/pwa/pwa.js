@@ -69,7 +69,9 @@
       host.append(download);
       const help = document.createElement("p");
       help.id = "ennoic-android-release-help";
-      help.textContent = "APK v0.3.1 requires Android 7.0 or later. Open the downloaded file, review Android’s installation and security prompts, and allow installation from your browser only if you trust the source. Android or Play Protect may warn or block installation. The Back-after-Google-sign-in issue remains open; physical-device testing is pending.";
+      help.textContent = host.dataset.pwaLanding === "true"
+        ? "Android may show a Google Play Protect warning because Ennoic isn't available on the Play Store yet. Download the APK, open it, and follow Android's installation prompts. Only proceed if you've verified the download is from Ennoic's official website."
+        : "APK v0.3.1 requires Android 7.0 or later. Open the downloaded file, review Android’s installation and security prompts, and allow installation from your browser only if you trust the source. Android or Play Protect may warn or block installation. The Back-after-Google-sign-in issue remains open; physical-device testing is pending.";
       host.append(help);
       const notes = document.createElement("a");
       notes.href = "/downloads/ennoic-0.3.1.txt";

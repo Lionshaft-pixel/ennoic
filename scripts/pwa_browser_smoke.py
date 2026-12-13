@@ -301,7 +301,7 @@ def main():
                 bounds = download.bounding_box()
                 assert 0 <= bounds["y"] and bounds["y"] + bounds["height"] <= mobile_page.viewport_size["height"]
                 expect(mobile_page.get_by_role("link", name="Get started free", exact=True)).to_have_attribute("href", "/login?form=register")
-                expect(mobile_page.locator("#ennoic-android-release-help")).to_contain_text("physical-device testing is pending")
+                expect(mobile_page.locator("#ennoic-android-release-help")).to_have_text("Android may show a Google Play Protect warning because Ennoic isn't available on the Play Store yet. Download the APK, open it, and follow Android's installation prompts. Only proceed if you've verified the download is from Ennoic's official website.")
                 with mobile_page.expect_download() as pending_download:
                     download.click()
                 apk = pending_download.value

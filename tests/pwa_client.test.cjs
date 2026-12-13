@@ -10,7 +10,7 @@ function setup({ standalone = false, iosStandalone = false, pathname = "/app", u
   const modeEvents = {};
   const documentEvents = [];
   const redirects = [];
-  const host = { children: [], replaceChildren() { this.children = []; }, append(node) { this.children.push(node); } };
+  const host = { dataset: {}, children: [], replaceChildren() { this.children = []; }, append(node) { this.children.push(node); } };
   const mode = { matches: standalone, addEventListener: (name, fn) => { modeEvents[name] = fn; } };
   function root() {
     const classes = new Set();
