@@ -80,10 +80,10 @@ class PasswordSetupTests(AccountTestCase):
             self.assertEqual(self.submit().status_code, 403)
         self.authorize()
         with self.client.session_transaction() as session:
-            session["password_setup_grant"]["confirmed_at"] = int(time.time()) - 301
+            session["password_setup_grant"] = {**session["password_setup_grant"], "confirmed_at": int(time.time()) - 301}
         self.assertEqual(self.submit().status_code, 403)
         with self.client.session_transaction() as session:
-            session["password_setup_grant"]["confirmed_at"] = int(time.time()) + 60
+            session["password_setup_grant"] = {**session["password_setup_grant"], "confirmed_at": int(time.time()) + 60}
         self.assertEqual(self.submit().status_code, 403)
 
     def test_password_grant_is_bound_to_version_and_database_update_is_atomic(self):

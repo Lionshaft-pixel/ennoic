@@ -26,6 +26,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from dotenv import load_dotenv
 
 import account_store
+import auth_sessions
 import billing
 import database as database_layer
 import entitlements
@@ -117,11 +118,13 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("ENNOIC_COOKIE_SECURE", "").casefold() in {"1", "true", "yes"},
     PERMANENT_SESSION_LIFETIME=60 * 60 * 12,
+    SESSION_REFRESH_EACH_REQUEST=False,
     WTF_CSRF_TIME_LIMIT=60 * 60 * 2,
     RATELIMIT_STORAGE_URI=os.environ.get("ENNOIC_RATE_LIMIT_STORAGE", "memory://"),
     RATELIMIT_HEADERS_ENABLED=True,
     MAX_CONTENT_LENGTH=2 * 1024 * 1024,
 )
+app.session_interface = auth_sessions.RevocableCookieSessionInterface()
 
 
 @app.before_request
@@ -161,12 +164,34 @@ class Account(UserMixin):
 
 @login_manager.user_loader
 def load_user(user_id):
-    record = account_store.get_user(user_id)
+    digest = auth_sessions.session_hash(session.get(auth_sessions.SESSION_KEY))
+    if digest is None:
+        auth_sessions.forget_authentication(session)
+        return None
+    record = account_store.get_user(user_id, auth_session_hash=digest)
     if record is None or not record["email_verified"] or record["deleted_at"] is not None:
+        auth_sessions.forget_authentication(session)
         return None
     if session.get("account_auth_version") != record["auth_version"]:
+        auth_sessions.forget_authentication(session)
         return None
     return Account(record)
+
+
+def _start_account_session(record):
+    previous = auth_sessions.session_hash(session.get(auth_sessions.SESSION_KEY))
+    if previous and session.get("_user_id"):
+        account_store.revoke_auth_session(session["_user_id"], previous)
+    token = secrets.token_urlsafe(32)
+    account_store.create_auth_session(
+        record["id"], auth_sessions.session_hash(token),
+        app.permanent_session_lifetime.total_seconds(),
+    )
+    login_user(Account(record), fresh=True)
+    session[auth_sessions.SESSION_KEY] = token
+    session["account_auth_version"] = record["auth_version"]
+    session["_remember"] = "clear"
+    session.permanent = True
 
 
 @login_manager.unauthorized_handler
@@ -283,8 +308,8 @@ def add_security_headers(response):
         )
     if request.is_secure:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    if response.mimetype == "text/html":
-        response.headers.setdefault("Cache-Control", "no-store")
+    if response.mimetype == "text/html" or request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, private"
     if response.status_code >= 500 and not getattr(g, "discord_error_notified", False):
         notify_discord(
             "server_error",
@@ -1143,9 +1168,7 @@ def google_callback():
     except ValueError:
         return oauth_error("Google returned an invalid email address.")
 
-    login_user(Account(user), fresh=True)
-    session["account_auth_version"] = user["auth_version"]
-    session.permanent = True
+    _start_account_session(user)
     account_store.record_user_login(user["id"], request.remote_addr)
     notify_discord("login")
     return _post_login_redirect()
@@ -1209,9 +1232,7 @@ def continue_auth():
                 return _auth_template(auth_error="Email or password is incorrect."), 401
             user = account_store.get_user(user["id"])
             session.pop("account_deletion_id", None)
-        login_user(Account(user), fresh=True)
-        session["account_auth_version"] = user["auth_version"]
-        session.permanent = True
+        _start_account_session(user)
         account_store.record_user_login(user["id"], request.remote_addr)
         notify_discord("login")
         return _post_login_redirect()
@@ -1230,9 +1251,7 @@ def continue_auth():
         # A parallel request may have created the account after the initial lookup.
         user = account_store.get_user_by_email(email)
         if user and account_store.verify_password(user, password) and user["email_verified"]:
-            login_user(Account(user), fresh=True)
-            session["account_auth_version"] = user["auth_version"]
-            session.permanent = True
+            _start_account_session(user)
             account_store.record_user_login(user["id"], request.remote_addr)
             notify_discord("login")
             return _post_login_redirect()
@@ -1273,20 +1292,25 @@ def login():
             return _auth_template(auth_error="Email or password is incorrect."), 401
         user = account_store.get_user(user["id"])
         session.pop("account_deletion_id", None)
-    login_user(Account(user), fresh=True)
-    session["account_auth_version"] = user["auth_version"]
-    session.permanent = True
+    _start_account_session(user)
     account_store.record_user_login(user["id"], request.remote_addr)
     notify_discord("login")
     return _post_login_redirect()
 
 
 @app.route("/auth/logout", methods=["POST"])
-@login_required
 def logout():
     app_launch = session.get("app_launch") is True
+    user_id = session.get("_user_id")
+    digest = auth_sessions.session_hash(session.get(auth_sessions.SESSION_KEY))
+    # Resolve before revocation, so Flask-Login's logout signal sees the user.
+    _ = current_user.is_authenticated
+    if user_id and digest:
+        account_store.revoke_auth_session(user_id, digest)
     logout_user()
     session.clear()
+    # session.clear() must not discard Flask-Login's remember-cookie deletion.
+    session["_remember"] = "clear"
     return redirect(url_for("app_launch" if app_launch else "home"))
 
 
@@ -1406,9 +1430,7 @@ def set_account_password():
     session.clear()
     if app_launch:
         session["app_launch"] = True
-    login_user(Account(updated), fresh=True)
-    session["account_auth_version"] = updated["auth_version"]
-    session.permanent = True
+    _start_account_session(updated)
     account_store.record_user_login(updated["id"], request.remote_addr)
     if request.is_json:
         return jsonify({"changed": True, "csrf_token": generate_csrf()})
@@ -1438,9 +1460,7 @@ def change_password():
     session.clear()
     if app_launch:
         session["app_launch"] = True
-    login_user(Account(updated), fresh=True)
-    session["account_auth_version"] = updated["auth_version"]
-    session.permanent = True
+    _start_account_session(updated)
     account_store.record_user_login(updated["id"], request.remote_addr)
     return jsonify({"changed": True, "csrf_token": generate_csrf()})
 

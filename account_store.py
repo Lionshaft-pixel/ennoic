@@ -98,6 +98,13 @@ def initialize():
             db.execute("ALTER TABLE users ADD COLUMN nickname_pending INTEGER NOT NULL DEFAULT 0")
         if "auth_version" not in user_columns:
             db.execute("ALTER TABLE users ADD COLUMN auth_version INTEGER NOT NULL DEFAULT 0")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS account_sessions ("
+            "session_hash TEXT PRIMARY KEY, "
+            "user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+            "expires_at TEXT NOT NULL)"
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS account_sessions_expiry ON account_sessions(expires_at)")
         if "deleted_at" not in user_columns:
             db.execute("ALTER TABLE users ADD COLUMN deleted_at TEXT")
         if "purge_after" not in user_columns:
@@ -421,14 +428,47 @@ def create_user(email, password, *, nickname_pending=False):
     return get_user(user_id)
 
 
-def get_user(user_id):
+def get_user(user_id, *, auth_session_hash=None):
+    condition = ""
+    values = [user_id]
+    if auth_session_hash is not None:
+        condition = (
+            " AND EXISTS (SELECT 1 FROM account_sessions "
+            "WHERE account_sessions.user_id = users.id AND session_hash = ? AND expires_at > ?)"
+        )
+        values.extend((auth_session_hash, _now()))
     with connection() as db:
         row = db.execute(
             "SELECT id, email, password_hash, email_verified, created_at, password_changed_at, auth_version, deleted_at, purge_after, nickname, nickname_pending "
-            "FROM users WHERE id = ?",
-            (user_id,),
+            "FROM users WHERE id = ?" + condition,
+            tuple(values),
         ).fetchone()
     return dict(row) if row else None
+
+
+def create_auth_session(user_id, session_hash, lifetime_seconds):
+    now = datetime.now(timezone.utc)
+    expires_at = (now + timedelta(seconds=lifetime_seconds)).isoformat()
+    with connection() as db:
+        db.execute("DELETE FROM account_sessions WHERE expires_at <= ?", (now.isoformat(),))
+        db.execute(
+            "INSERT INTO account_sessions (session_hash, user_id, expires_at) VALUES (?, ?, ?)",
+            (session_hash, user_id, expires_at),
+        )
+
+
+def auth_session_valid(user_id, session_hash):
+    with connection() as db:
+        row = db.execute(
+            "SELECT 1 FROM account_sessions WHERE user_id = ? AND session_hash = ? AND expires_at > ?",
+            (user_id, session_hash, _now()),
+        ).fetchone()
+    return row is not None
+
+
+def revoke_auth_session(user_id, session_hash):
+    with connection() as db:
+        db.execute("DELETE FROM account_sessions WHERE user_id = ? AND session_hash = ?", (user_id, session_hash))
 
 
 def get_user_by_email(email):

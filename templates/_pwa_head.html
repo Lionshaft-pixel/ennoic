@@ -1,5 +1,6 @@
   <link data-ennoic-pwa rel="manifest" href="/manifest.webmanifest">
   <meta data-ennoic-pwa name="theme-color" content="#0b0504">
+  <meta data-ennoic-pwa name="ennoic-authenticated" content="{{ 'true' if current_user.is_authenticated else 'false' }}">
   <meta data-ennoic-pwa name="mobile-web-app-capable" content="yes">
   <meta data-ennoic-pwa name="apple-mobile-web-app-capable" content="yes">
   <meta data-ennoic-pwa name="apple-mobile-web-app-title" content="Ennoic">
@@ -13,4 +14,5 @@
   <script src="/static/android-back.js"{% if csp_nonce is defined %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
   <script src="/static/app-navigation.js"{% if csp_nonce is defined %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
   <script src="/static/auth-forms.js"{% if csp_nonce is defined %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+  <script src="/static/auth-session.js"{% if csp_nonce is defined %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
   <script src="/static/pwa/pwa.js"{% if csp_nonce is defined %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
