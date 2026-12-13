@@ -1,5 +1,10 @@
 # Ennoic v0.3.1 — 13 December 2026
 
+Publication update: the owner subsequently authorized distribution of this exact
+signed artifact with the known Back/OAuth issue retained. The original physical
+test limitations below still apply. See [Android publication](ANDROID_DOWNLOAD_031.md)
+for the current download and release checks; this supersedes the earlier hold.
+
 The reviewed update `dd22412` is deployed on Render via empty trigger commit
 `58a7318d945157c36aaf0a5c1d75175fffad8ea5` from `vibecoded`. The trigger's Git
 tree is identical to `dd22412`; it changes no files. Render reports success.

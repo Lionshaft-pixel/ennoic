@@ -1,0 +1,37 @@
+Ennoic for Android v0.3.1 (version code 5)
+Release date: 13 December 2026
+
+Download: https://ennoic.onrender.com/downloads/ennoic-0.3.1.apk
+Checksum: https://ennoic.onrender.com/downloads/ennoic-0.3.1.apk.sha256
+Package: com.ennoic.app
+Requires: Android 7.0 (API 24) or later and a compatible browser such as Chrome.
+App URL: https://ennoic.onrender.com/app
+Size: 1,394,510 bytes
+SHA-256: 1c9563f695b17c6d812953056b88bce1d5083c77340f7b92514573c411dec35f
+Signing certificate SHA-256:
+44:E2:21:34:EC:B5:B9:B6:56:DC:B9:0C:D8:AE:8F:61:97:46:9C:EE:8A:38:D9:C6:16:84:84:72:44:DA:B7:53
+
+Installation
+Download the APK, open the downloaded file and review Android's installation
+and security prompts. Allow installation from your browser only if you trust
+the source. Android or Play Protect may warn or block installation; this release
+does not bypass those protections. You can use Install Web App instead.
+
+Updates
+This reuses the production release signing certificate from v0.3.0/code 4.
+Debug-signed builds use a different certificate and cannot update in place.
+Do not uninstall an existing app just to bypass a signature mismatch; doing so
+can remove its local data. Keep the existing release signing identity for updates.
+
+Changes
+Includes the v0.3.1 native channel-recovery changes and uses Ennoic's live website.
+This is the existing signed artifact, with no rebuild or key rotation.
+
+Known issues and verification limits
+After Google sign-in, Android Back may return to Google account selection
+instead of consistently showing "Press back again to exit" at the app root.
+This navigation issue remains open; this download release does not fix it.
+Automated APK signature, alignment, package/version and production-origin checks
+have passed. Physical installation, in-place update and Google OAuth/Back
+behavior on the Realme Pad X and other Android phones/tablets remain unverified.
+Browser emulation is not physical-device testing.

@@ -45,6 +45,28 @@ def offline():
     return _public_file("pwa/offline.html", "text/html")
 
 
+@pwa.get("/downloads/ennoic-0.3.1.apk")
+def android_release():
+    # A fixed public artifact: no session/database dependency or user-controlled path.
+    response = send_from_directory(
+        current_app.static_folder, "downloads/ennoic-0.3.1.apk",
+        mimetype="application/vnd.android.package-archive",
+        as_attachment=True, download_name="ennoic-0.3.1.apk", max_age=0,
+    )
+    response.headers["Cache-Control"] = "public, no-cache, max-age=0, must-revalidate"
+    return response
+
+
+@pwa.get("/downloads/ennoic-0.3.1.apk.sha256")
+def android_release_checksum():
+    return _public_file("downloads/ennoic-0.3.1.apk.sha256", "text/plain")
+
+
+@pwa.get("/downloads/ennoic-0.3.1.txt")
+def android_release_notes():
+    return _public_file("downloads/ennoic-0.3.1.txt", "text/plain")
+
+
 @pwa.get("/.well-known/assetlinks.json")
 def assetlinks():
     # Certificate fingerprints are public. Private keys/passwords never belong here.

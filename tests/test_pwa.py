@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -109,6 +110,43 @@ class PwaTests(unittest.TestCase):
         target = response.get_json()[0]["target"]
         self.assertEqual(identity["packageId"], target["package_name"])
         self.assertEqual(identity["certificateSha256"], target["sha256_cert_fingerprints"][1])
+
+    def test_android_download_is_anonymous_exact_artifact_and_supports_resume(self):
+        expected_hash = "1c9563f695b17c6d812953056b88bce1d5083c77340f7b92514573c411dec35f"
+        path = "/downloads/ennoic-0.3.1.apk"
+        with patch("app.account_store.initialize", side_effect=AssertionError("Database must not be used")):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.mimetype, "application/vnd.android.package-archive")
+            self.assertEqual(response.headers["Content-Disposition"], 'attachment; filename=ennoic-0.3.1.apk')
+            self.assertNotIn("Set-Cookie", response.headers)
+            self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(len(response.data), 1394510)
+            self.assertEqual(hashlib.sha256(response.data).hexdigest(), expected_hash)
+            head = self.client.head(path)
+            self.assertEqual(head.status_code, 200)
+            self.assertEqual(int(head.headers["Content-Length"]), len(response.data))
+            self.assertEqual(head.data, b"")
+            partial = self.client.get(path, headers={"Range": "bytes=0-31"})
+            self.assertEqual(partial.status_code, 206)
+            self.assertEqual(partial.headers["Content-Range"], "bytes 0-31/1394510")
+            self.assertEqual(partial.data, response.data[:32])
+            self.assertEqual(self.client.get(path, headers={"Range": "bytes=1394510-"}).status_code, 416)
+            checksum = self.client.get(path + ".sha256")
+            self.assertEqual(checksum.status_code, 200)
+            self.assertEqual(checksum.mimetype, "text/plain")
+            self.assertEqual(checksum.data.decode().strip(), expected_hash + "  ennoic-0.3.1.apk")
+            notes = self.client.get("/downloads/ennoic-0.3.1.txt")
+            self.assertEqual(notes.status_code, 200)
+            self.assertEqual(notes.mimetype, "text/plain")
+            self.assertIn(b"Google account selection", notes.data)
+            self.assertIn(b"remain unverified", notes.data)
+            self.assertNotIn("Set-Cookie", notes.headers)
+
+    def test_android_download_does_not_expose_arbitrary_files(self):
+        for path in ["/downloads/ennoic-release.jks", "/downloads/.env",
+                     "/downloads/../android/release-signing.json", "/downloads/another.apk"]:
+            self.assertEqual(self.client.get(path).status_code, 404, path)
 
     def test_assetlinks_does_not_reuse_test_certificate_for_another_package(self):
         with patch.dict(os.environ, {"ENNOIC_ANDROID_PACKAGE_ID": "com.example.other"}):

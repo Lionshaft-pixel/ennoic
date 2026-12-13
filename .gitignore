@@ -49,6 +49,8 @@ Thumbs.db
 *.p12
 *.pfx
 *.apk
+# Only this reviewed, production-signed public release is distributable.
+!/static/downloads/ennoic-0.3.1.apk
 *.aab
 *.apks
 *.idsig
