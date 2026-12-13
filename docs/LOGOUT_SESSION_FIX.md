@@ -1,5 +1,12 @@
 # Logout session resurrection — 13 December 2026
 
+Deployed fix: **`fb61aa630f152ee8c3efb9c40051b8ed57e69193`** on `vibecoded`.
+Render reports success. All **23 production HTTP/security/asset checks** passed,
+including both cookie deletions, anonymous direct login, CSRF, no-cache headers
+and exact deployed assets. Google initiation still passes state/nonce, PKCE and
+HTTPS callback checks. Confirmation from the owner's affected browser is pending.
+No real production-account credentials were used by the automated checks.
+
 ## Reproduction and cause
 
 An isolated browser against unchanged deployed source (`9c25461`, whose
