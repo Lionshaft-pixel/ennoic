@@ -9,8 +9,9 @@ import time
 import traceback
 from threading import Event, Lock, Thread
 from email.message import EmailMessage
+from html import escape
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import requests
 
@@ -373,52 +374,85 @@ def _consume_email_token(token, purpose, *, max_age):
 
 
 def _send_account_email(recipient, subject, body, html_body=None, inline_images=()):
-    resend_api_key = _environment_value("RESEND_API_KEY")
-    resend_sender = _environment_value("RESEND_FROM_EMAIL", "ENNOIC_EMAIL_FROM")
-    if resend_api_key and resend_sender:
-        payload = {
-            "from": resend_sender,
-            "to": [recipient],
-            "subject": subject,
-            "text": body,
-        }
-        if html_body:
-            payload["html"] = html_body
-        if inline_images:
-            payload["attachments"] = [
-                {
-                    "filename": Path(image_path).name,
-                    "content": base64.b64encode(Path(image_path).read_bytes()).decode("ascii"),
-                    "content_type": f"image/{subtype}",
-                    "content_id": content_id,
-                }
-                for content_id, image_path, subtype in inline_images
-            ]
+    api_failed = False
+    for provider in ("brevo", "resend"):
+        api_key = _environment_value("BREVO_API_KEY" if provider == "brevo" else "RESEND_API_KEY")
+        sender = "ennoic.app@gmail.com" if provider == "brevo" else _environment_value(
+            "RESEND_FROM_EMAIL", "ENNOIC_EMAIL_FROM"
+        )
+        if not api_key or not sender:
+            continue
+        if provider == "brevo":
+            # Brevo requires HTML even for our plain-text verification email.
+            email_html = html_body or "<html><body>" + "<br>\n".join(
+                f'<a href="{escape(line)}">{escape(line)}</a>'
+                if line.startswith(("https://", "http://")) else escape(line)
+                for line in body.splitlines()
+            ) + "</body></html>"
+            # Brevo does not support CID images. Reference the same public assets
+            # using the configured origin, never a request-supplied Host header.
+            if html_body:
+                for content_id, image_path, _ in inline_images:
+                    image_name = Path(image_path).resolve().relative_to(Path(app.static_folder).resolve())
+                    image_url = urljoin(_trusted_public_origin() + "/", "static/" + quote(image_name.as_posix()))
+                    email_html = email_html.replace(f"cid:{content_id}", escape(image_url))
+            endpoint = "https://api.brevo.com/v3/smtp/email"
+            headers = {"api-key": api_key, "Accept": "application/json"}
+            payload = {
+                "sender": {"name": "Ennoic", "email": sender},
+                "to": [{"email": recipient}],
+                "subject": subject,
+                "textContent": body,
+                "htmlContent": email_html,
+            }
+        else:
+            endpoint = "https://api.resend.com/emails"
+            headers = {"Authorization": f"Bearer {api_key}"}
+            payload = {"from": sender, "to": [recipient], "subject": subject, "text": body}
+            if html_body:
+                payload["html"] = html_body
+            if inline_images:
+                payload["attachments"] = [
+                    {
+                        "filename": Path(image_path).name,
+                        "content": base64.b64encode(Path(image_path).read_bytes()).decode("ascii"),
+                        "content_type": f"image/{subtype}",
+                        "content_id": content_id,
+                    }
+                    for content_id, image_path, subtype in inline_images
+                ]
         try:
             response = requests.post(
-                "https://api.resend.com/emails",
-                headers={"Authorization": f"Bearer {resend_api_key}"},
+                endpoint,
+                headers=headers,
                 json=payload,
                 timeout=15,
+                allow_redirects=False,
             )
         except requests.RequestException as error:
             app.logger.error(
-                "account_email_delivery_failed provider=resend stage=request error_type=%s",
-                type(error).__name__,
+                "account_email_delivery_failed provider=%s stage=request error_type=%s",
+                provider, type(error).__name__,
             )
-            raise OSError("Email API request failed.") from error
-        if not response.ok:
+            api_failed = True
+            continue
+        if not 200 <= response.status_code < 300:
             app.logger.error(
-                "account_email_delivery_failed provider=resend stage=send status_code=%s",
-                response.status_code,
+                "account_email_delivery_failed provider=%s stage=send status_code=%s",
+                provider, response.status_code,
             )
-            raise OSError("Email API rejected the message.")
+            api_failed = True
+            continue
         return True
 
     host = _environment_value("ENNOIC_SMTP_HOST", "SMTP_HOST")
     sender = _environment_value("ENNOIC_SMTP_FROM", "SMTP_FROM_EMAIL", "SMTP_FROM")
     if not host or not sender:
-        app.logger.warning("Account email is not configured; set Resend or SMTP credentials.")
+        if api_failed:
+            # Do not propagate provider exceptions, which may contain credentials
+            # or message bodies, into request/error logs.
+            raise OSError("Email delivery failed.") from None
+        app.logger.warning("Account email is not configured; set Brevo, Resend or SMTP credentials.")
         return False
 
     message = EmailMessage()
@@ -491,6 +525,7 @@ def _send_account_email(recipient, subject, body, html_body=None, inline_images=
 
 
 def _email_delivery_configured():
+    brevo_configured = bool(_environment_value("BREVO_API_KEY"))
     resend_configured = bool(
         _environment_value("RESEND_API_KEY")
         and _environment_value("RESEND_FROM_EMAIL", "ENNOIC_EMAIL_FROM")
@@ -499,7 +534,7 @@ def _email_delivery_configured():
         _environment_value("ENNOIC_SMTP_HOST", "SMTP_HOST")
         and _environment_value("ENNOIC_SMTP_FROM", "SMTP_FROM_EMAIL", "SMTP_FROM")
     )
-    return resend_configured or smtp_configured
+    return brevo_configured or resend_configured or smtp_configured
 
 
 def _google_oauth_value(name):

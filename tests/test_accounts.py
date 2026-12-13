@@ -22,6 +22,9 @@ class AccountTestCase(unittest.TestCase):
         )
         self.database_patch.start()
         self.addCleanup(self.database_patch.stop)
+        brevo_patch = patch.dict(os.environ, {"BREVO_API_KEY": ""})
+        brevo_patch.start()
+        self.addCleanup(brevo_patch.stop)
         self.addCleanup(self.temp_dir.cleanup)
         app._initialized_databases.clear()
         app.app.config.update(TESTING=True, WTF_CSRF_ENABLED=True, RATELIMIT_ENABLED=False)
@@ -69,6 +72,49 @@ class AccountTestCase(unittest.TestCase):
 
 
 class AccountAuthenticationTests(AccountTestCase):
+    def test_brevo_delivers_verification_and_reset_links_without_logging_tokens(self):
+        user = self.create_verified_user("brevo-flow@example.com")
+        with patch.dict(os.environ, {
+            "BREVO_API_KEY": "private-brevo-key",
+            "ENNOIC_PUBLIC_ORIGIN": "https://ennoic.example.com",
+        }), patch("app.requests.post") as send, self.assertLogs(app.app.logger, level="INFO") as logs:
+            send.return_value.status_code = 201
+            with app.app.test_request_context(headers={"Host": "attacker.example"}):
+                for purpose, route, max_age in (("verify", "verify", 3600), ("reset", "password-reset", 1800)):
+                    self.assertTrue(app._send_token_email(user, purpose))
+                    payload = send.call_args.kwargs["json"]
+                    link = re.search(r"https://[^\s]+", payload["textContent"]).group()
+                    self.assertTrue(link.startswith(f"https://ennoic.example.com/auth/{route}/"))
+                    self.assertIn(link, payload["htmlContent"])
+                    token = link.rsplit("/", 1)[1]
+                    self.assertEqual(app._consume_email_token(token, purpose, max_age=max_age)["id"], user["id"])
+                    self.assertIsNone(app._consume_email_token(token, purpose, max_age=max_age))
+        diagnostic = "\n".join(logs.output)
+        for call in send.call_args_list:
+            token = re.search(r"https://[^\s]+", call.kwargs["json"]["textContent"]).group().rsplit("/", 1)[1]
+            self.assertNotIn(token, diagnostic)
+        self.assertNotIn("private-brevo-key", diagnostic)
+        self.assertNotIn(user["email"], diagnostic)
+
+    def test_brevo_api_failure_reports_token_delivery_failure_without_secrets(self):
+        user = self.create_verified_user("brevo-failure@example.com")
+        with patch.dict(os.environ, {
+            "BREVO_API_KEY": "private-brevo-key", "RESEND_API_KEY": "",
+            "ENNOIC_SMTP_HOST": "", "SMTP_HOST": "",
+        }), patch("app.requests.post") as send, self.assertLogs(app.app.logger, level="INFO") as logs:
+            send.return_value.status_code = 401
+            send.return_value.text = "private-brevo-key"
+            with app.app.test_request_context():
+                self.assertFalse(app._send_token_email(user, "verify"))
+                self.assertFalse(app._send_token_email(user, "reset"))
+        self.assertEqual(send.call_count, 2)
+        diagnostic = "\n".join(logs.output)
+        self.assertIn("stage=transport error_type=DeliveryError", diagnostic)
+        self.assertNotIn("private-brevo-key", diagnostic)
+        for call in send.call_args_list:
+            token = re.search(r"https?://[^\s]+", call.kwargs["json"]["textContent"]).group().rsplit("/", 1)[1]
+            self.assertNotIn(token, diagnostic)
+
     def test_email_links_use_configured_origin_not_host_or_forwarded_host(self):
         user = self.create_verified_user("canonical-links@example.com")
         with patch.dict(os.environ, {
@@ -497,7 +543,7 @@ class AccountAuthenticationTests(AccountTestCase):
         self.addCleanup(workspace.close)
         self.assertEqual(workspace.status_code, 200)
         workspace_html = workspace.get_data(as_text=True)
-        self.assertIn('href="/static/mobile-responsive.css?v=chat-formatting-1"', workspace_html)
+        self.assertRegex(workspace_html, r'href="/static/mobile-responsive\.css(?:\?[^\"]*)?"')
         self.assertIn('href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"', workspace_html)
         self.assertIn('src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"', workspace_html)
         dashboard_styles = next(

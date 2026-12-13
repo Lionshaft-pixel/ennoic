@@ -25,7 +25,7 @@ Current app reference prices are **$4.99 USD/month** and **₹179/month in India
 - Neon PostgreSQL in the hosted deployment; SQLite for local development when `DATABASE_URL` is unset.
 - Groq for AI requests. The default model is `openai/gpt-oss-20b`; `GROQ_MODEL` can select another available model.
 - Paddle Billing for production subscriptions.
-- Resend's HTTPS API or SMTP for verification and password-reset email.
+- Brevo's HTTPS API, with Resend and SMTP fallbacks, for verification and password-reset email.
 - Google OAuth for optional Google sign-in.
 
 Prompts and relevant conversation context are sent to Groq for processing. Account records, including readable conversation history, are stored in the configured database. Review the [Privacy Policy](/privacy) before using the beta with sensitive information.
@@ -77,7 +77,7 @@ Start from `.env.example`. Put secrets in `.env` locally or in the hosting provi
 | Flask/session | `ENNOIC_SECRET_KEY`, `ENNOIC_COOKIE_SECURE` | Use a persistent, random secret and secure cookies over HTTPS in production. |
 | Public URLs/proxy | `ENNOIC_PUBLIC_ORIGIN`, `ENNOIC_TRUST_PROXY`, `ENNOIC_COUNTRY_HEADER` | Set the public origin to `https://ennoic.onrender.com`. Trust forwarded headers only behind the configured proxy. A country header is optional and must be overwritten by a trusted proxy. |
 | AI | `GROQ_API_KEY`, `GROQ_MODEL` | The key is required for AI chat and natural-language task operations. |
-| Email | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`; or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_USE_SSL` | Resend is the recommended sender on Render Free, which blocks outbound SMTP. Real-user delivery requires a verified sending domain. |
+| Email | `BREVO_API_KEY`; fallback `RESEND_API_KEY`, `RESEND_FROM_EMAIL`; fallback `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_USE_SSL` | Tries Brevo, then Resend, then SMTP on delivery failure. Brevo sends as the verified sender `Ennoic <ennoic.app@gmail.com>`. HTTPS APIs work on Render Free, which blocks outbound SMTP. Brevo reset emails use the public logo URL from `ENNOIC_PUBLIC_ORIGIN`; Resend and SMTP retain inline images. |
 | Google sign-in | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Configure the OAuth consent screen and the correct local or production callback URI. |
 | Paddle | `PADDLE_ENVIRONMENT`, `PADDLE_CLIENT_TOKEN_SANDBOX`, `PADDLE_API_KEY_SANDBOX`, `PADDLE_WEBHOOK_SECRET_SANDBOX`, `PADDLE_PRICE_ID_SANDBOX`; matching `*_LIVE` values; `PADDLE_LIVE_CHECKOUT_ENABLED` | Keep sandbox and production credentials/catalog IDs separate. Production checkout requires `PADDLE_ENVIRONMENT=production` and explicit `PADDLE_LIVE_CHECKOUT_ENABLED=true`. Configure Paddle webhooks to `https://ennoic.onrender.com/api/paddle/webhook`. Never put API keys or webhook secrets in Git. |
 | Razorpay legacy adapter | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PRO_PLAN_ID_INR`, `RAZORPAY_PRO_PLAN_ID_USD` | These variables activate the retained legacy checkout adapter. Keep them unset on the Paddle production service unless Razorpay is intentionally re-enabled. |
