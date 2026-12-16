@@ -1,0 +1,29 @@
+<section class="settings-panel" data-settings-panel="reminders" aria-labelledby="reminder-settings-title" hidden>
+  <div class="panel-heading"><h2 id="reminder-settings-title">Task reminders and optional calls</h2></div>
+  <p>Private pilot. A normal reminder comes first. A call may follow only when the task is overdue and unacknowledged. Calls play a prerecorded reminder; answering never completes a task.</p>
+  <p id="reminder-mode" role="status"></p>
+  <button id="reminder-stop-calls" type="button" class="settings-button danger-button">Stop calls now (keep normal reminders)</button>
+  <form id="reminder-preferences" class="settings-form">
+    <label class="reminder-switch"><input id="reminder-enabled" type="checkbox">Enable normal task reminders</label>
+    <label class="reminder-switch"><input id="reminder-calls" type="checkbox">Allow reminder calls (master switch)</label>
+    <label class="reminder-switch"><input id="reminder-consent" type="checkbox">I explicitly opt in to incoming prerecorded Ennoic reminder calls on my connected Android device.</label>
+    <label>Time zone <input id="reminder-zone" maxlength="80" required placeholder="Asia/Kolkata"></label>
+    <button id="reminder-detect-zone" class="settings-button quiet-button" type="button">Use this device's time zone</button>
+    <label>Default normal reminder time <input id="reminder-time" type="time" value="18:00" required></label>
+    <label>Delay after the normal reminder, in minutes <input id="reminder-delay" type="number" min="1" max="1440" value="30" required></label>
+    <p>Date-only tasks become overdue on the following local day. Calls wait until both that boundary and your reminder delay have passed.</p>
+    <h3>Quiet and busy hours</h3><p>Calls and notifications are suppressed during these intervals. Equal start/end means all day. Weekdays refer to the day an overnight interval starts.</p>
+    <div id="reminder-blocks"></div><button id="reminder-add-block" class="settings-button quiet-button" type="button">Add quiet/busy interval</button>
+    <label>Pause for the next minutes (0 clears a temporary pause)<input id="reminder-busy" type="number" min="0" max="44640" value="0"></label>
+    <button class="settings-button primary-button" type="submit">Save reminder preferences</button>
+    <p>Saving preferences cancels old pending reminders. Rearm the tasks you still want reminded about.</p>
+  </form>
+  <h3>Android device</h3><p>Open Ennoic Reminders on Android to generate a code, approve it here, then finish pairing on Android. Notification permission is required. Full-screen access is optional and controlled by Android.</p>
+  <a class="settings-button quiet-button" href="/reminders/pair">Approve a device code</a>
+  <div id="reminder-devices"></div>
+  <h3>Choose task reminders</h3><p>Existing tasks are never enrolled automatically. Editing or postponing a task cancels its reminder; rearm it deliberately.</p><div id="reminder-tasks"></div>
+  <h3>Recent reminders</h3><div id="reminder-cycles"></div>
+  <button id="reminder-refresh" type="button" class="settings-button quiet-button">Refresh status</button>
+  <button id="reminder-prune" type="button" class="settings-button quiet-button">Remove finished history older than 30 days</button>
+  <p id="reminder-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+</section>

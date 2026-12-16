@@ -29,6 +29,7 @@ import account_store
 import auth_sessions
 import billing
 import database as database_layer
+from reminders import routes as reminder_routes
 import entitlements
 import paddle_billing
 import task_store
@@ -137,6 +138,7 @@ csrf = CSRFProtect(app)
 login_manager = LoginManager(app)
 login_manager.session_protection = "strong"
 limiter = Limiter(get_remote_address, app=app, default_limits=[])
+reminder_routes.register(app, csrf, limiter)
 _initialized_databases = set()
 _database_initialization_lock = Lock()
 _account_deletion_worker_lock = Lock()
@@ -732,6 +734,7 @@ def settings_page():
     account = entitlements.account_subscription_status(current_user.id)
     return render_template(
         "settings.html",
+        reminders_visible=reminder_routes.visible(),
         user=current_user,
         account=account,
         is_admin=_is_configured_admin(

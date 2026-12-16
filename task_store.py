@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from difflib import SequenceMatcher
 
 import database as database_layer
+from reminders import policy as reminder_policy
 from calendar_context import today as calendar_today
 from discord_notifications import notify_discord
 
@@ -61,9 +62,13 @@ def _connect():
 
 
 @contextmanager
-def _connection():
+def _connection(*, user_id=None):
     connection = _connect()
     try:
+        # Use the reminder lock order only for explicitly enrolled accounts.
+        if reminder_policy.allowed(user_id):
+            from reminders.service import lock_account
+            lock_account(connection, user_id)
         yield connection
         connection.commit()
     except Exception:
@@ -78,6 +83,7 @@ def _task_from_row(row):
         return None
     task = dict(row)
     task.pop("user_id", None)
+    task.pop("reminder_revision", None)
     return task
 
 
@@ -212,7 +218,7 @@ def create_tasks(tasks, parent_task_id=None, *, user_id=None):
     now = datetime.now(timezone.utc).isoformat()
     created = []
     try:
-        with _connection() as connection:
+        with _connection(user_id=user_id) as connection:
             if parent_task_id is not None and connection.execute(
                 "SELECT 1 FROM tasks WHERE id = ? AND user_id IS ?",
                 (parent_task_id, user_id),
@@ -287,8 +293,9 @@ def stage_task_batch(tasks, conversation_id, *, user_id=None):
     now = datetime.now(timezone.utc).isoformat()
     created = []
     proposals = []
-    with _connection() as connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with _connection(user_id=user_id) as connection:
+        if not reminder_policy.allowed(user_id):
+            connection.execute("BEGIN IMMEDIATE")
         for values, proposed_values in prepared:
             existing_tasks = [
                 _task_from_row(row)
@@ -355,7 +362,7 @@ def stage_task_batch(tasks, conversation_id, *, user_id=None):
 def list_task_proposals(conversation_id, *, user_id=None):
     if not isinstance(conversation_id, str):
         return []
-    with _connection() as connection:
+    with _connection(user_id=user_id) as connection:
         rows = connection.execute(
             "SELECT id, task_json, candidate_ids_json FROM task_proposals "
             "WHERE conversation_id = ? AND user_id IS ? ORDER BY created_at",
@@ -390,8 +397,9 @@ def resolve_task_proposal(proposal_id, choice, candidate_id=None, *, user_id=Non
     if not isinstance(choice, str) or choice not in {"update_existing", "create_separate", "cancel"}:
         raise ValueError("Choose update existing, create a separate task, or cancel.")
     now = datetime.now(timezone.utc).isoformat()
-    with _connection() as connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with _connection(user_id=user_id) as connection:
+        if not reminder_policy.allowed(user_id):
+            connection.execute("BEGIN IMMEDIATE")
         proposal = connection.execute(
             "SELECT * FROM task_proposals WHERE id = ? AND user_id IS ?",
             (proposal_id, user_id),
@@ -499,7 +507,7 @@ def resolve_task_proposal(proposal_id, choice, candidate_id=None, *, user_id=Non
 
 
 def get_task(task_id, *, user_id=None):
-    with _connection() as connection:
+    with _connection(user_id=user_id) as connection:
         row = connection.execute(
             "SELECT * FROM tasks WHERE id = ? AND user_id IS ?",
             (task_id, user_id),
@@ -546,7 +554,7 @@ def list_tasks(*, view="all", status=None, project=None, search=None, user_id=No
     if conditions:
         query += " WHERE " + " AND ".join(conditions)
     query += " ORDER BY CASE WHEN due_date IS NULL THEN 1 ELSE 0 END, due_date, created_at DESC"
-    with _connection() as connection:
+    with _connection(user_id=user_id) as connection:
         return [_task_from_row(row) for row in connection.execute(query, parameters).fetchall()]
 
 
@@ -559,7 +567,7 @@ def update_task(task_id, changes, *, user_id=None):
     parameters = list(values.values())
     assignments.append("updated_at = ?")
     parameters.extend((datetime.now(timezone.utc).isoformat(), task_id, user_id))
-    with _connection() as connection:
+    with _connection(user_id=user_id) as connection:
         cursor = connection.execute(
             f"UPDATE tasks SET {', '.join(assignments)} WHERE id = ? AND user_id IS ?",
             parameters,
@@ -576,7 +584,7 @@ def update_task(task_id, changes, *, user_id=None):
 def set_task_status(task_id, status, *, user_id=None):
     if not isinstance(status, str) or status not in STATUSES:
         raise ValueError("Status must be open or completed.")
-    with _connection() as connection:
+    with _connection(user_id=user_id) as connection:
         cursor = connection.execute(
             "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ? AND user_id IS ?",
             (status, datetime.now(timezone.utc).isoformat(), task_id, user_id),
@@ -591,7 +599,7 @@ def set_task_status(task_id, status, *, user_id=None):
 
 
 def delete_task(task_id, *, user_id=None):
-    with _connection() as connection:
+    with _connection(user_id=user_id) as connection:
         cursor = connection.execute(
             "DELETE FROM tasks WHERE id = ? AND user_id IS ?",
             (task_id, user_id),

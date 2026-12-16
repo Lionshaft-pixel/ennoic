@@ -1,0 +1,8 @@
+/* Scoped to the gated reminder panel; existing settings controls are unchanged. */
+[data-settings-panel="reminders"] .reminder-switch{display:flex;align-items:flex-start;gap:10px;line-height:1.6}
+[data-settings-panel="reminders"] input[type="checkbox"]{display:inline-block;flex:0 0 18px;width:18px;min-width:18px;height:18px;min-height:18px;margin:3px 0 0;padding:0;accent-color:#a78bfa}
+[data-settings-panel="reminders"] .reminder-interval{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;padding:14px;border:1px solid #54436e;border-radius:10px}
+[data-settings-panel="reminders"] .reminder-interval label{display:inline-flex;align-items:center;gap:6px;margin:0}
+[data-settings-panel="reminders"] .reminder-interval input[type="time"]{width:130px}
+[data-settings-panel="reminders"] #reminder-devices p,[data-settings-panel="reminders"] #reminder-tasks p,[data-settings-panel="reminders"] #reminder-cycles p{overflow-wrap:anywhere;line-height:1.8}
+[data-settings-panel="reminders"] p .settings-button{margin:4px}

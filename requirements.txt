@@ -10,3 +10,6 @@ psycopg[binary,pool]>=3.2,<4.0
 
 # IANA timezone data for local Windows and other hosts without a system tzdb.
 tzdata>=2025.2
+
+# Reminder device encryption/signature support; delivery remains gated off.
+cryptography>=44,<47

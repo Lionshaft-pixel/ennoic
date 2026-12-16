@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/static/mobile-responsive.css">
   <script src="/static/i18n.js?v=personalized-dashboard-1" defer></script>
   <script src="/static/settings.js?v=personalized-dashboard-1" defer></script>
+  {% if reminders_visible %}<link rel="stylesheet" href="/static/reminder-settings.css?v=reminders-1"><script src="/static/reminder-settings.js?v=reminders-1" defer></script>{% endif %}
 </head>
 <body>
   <a class="settings-skip" href="#settings-content" data-i18n="skipToSettings">Skip to settings</a>
@@ -44,6 +45,7 @@
         <button class="settings-nav-item" type="button" data-section="account" aria-current="false" data-search-label="Account">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M5.5 16c.6-1.6 1.9-2.3 3.5-2.3s2.9.7 3.5 2.3M14 10h4m-4 4h4"/></svg><span data-i18n="settingsAccount">Account</span>
         </button>
+        {% if reminders_visible %}<button class="settings-nav-item" type="button" data-section="reminders" aria-current="false" data-search-label="Reminders"><span>Reminders</span></button>{% endif %}
         <p class="settings-no-matches" id="settings-no-matches" hidden data-i18n="settingsNoMatches">No settings match your search.</p>
       </nav>
       <div class="sidebar-account"><span class="sidebar-avatar" aria-hidden="true">{{ (user.nickname or 'E')[0]|upper }}</span><span class="sidebar-email" title="{{ user.email }}">{{ user.email }}</span></div>
@@ -145,6 +147,7 @@
           </form>
         </section>
 
+        {% if reminders_visible %}{% include "_reminder_settings.html" %}{% endif %}
         <footer class="settings-footer">
           <a class="footer-back" href="/" data-i18n="backToApp">Back to app</a>
         </footer>

@@ -1,0 +1,13 @@
+# Template only. No timer or paid host has been activated.
+[Unit]
+Description=Evaluate Ennoic reminders once a minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+RandomizedDelaySec=3
+Persistent=true
+Unit=ennoic-reminders.service
+
+[Install]
+WantedBy=timers.target
