@@ -129,7 +129,7 @@ def tick(*, at=None, transport=None, batch=20):
             changed = db.execute("UPDATE reminder_invitations SET cancel_pending=0 WHERE id=? AND cancel_pending=1", (row["id"],)).rowcount
         if changed:
             try:
-                transport.send({"id": row["device_id"], "fcm": row["fcm"]}, {"id": row["id"], "device_id": row["device_id"], "generation": row["generation"], "type": "cancel", "iat": at, "exp": at+30})
+                transport.send({"id": row["device_id"], "user_id": row["user_id"], "fcm": row["fcm"]}, {"id": row["id"], "device_id": row["device_id"], "generation": row["generation"], "type": "cancel", "iat": at, "exp": at+30})
             except Exception:
                 pass  # No silent urgent retry loop. Device lease expires within 5 s.
     return {"mode": mode, "processed": len(results), "reasons": results}

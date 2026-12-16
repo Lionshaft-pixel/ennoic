@@ -63,6 +63,30 @@ class InvalidDevice(Exception):
     """A definitive FCM rejection. Exception never includes provider/token data."""
 
 
+def firebase_project(device):
+    """The shared POC broker is allowed only in an explicitly scoped owner pilot.
+
+    This does not allow staging credentials, staging account data or unsigned POC
+    payloads into the production integration. Ordinary/limited releases still
+    require a separate Firebase project.
+    """
+    project = os.environ["ENNOIC_REMINDER_FIREBASE_PROJECT"]
+    if not re.fullmatch(r"[a-z][a-z0-9-]{4,62}", project):
+        raise RuntimeError("Invalid Firebase project configuration.")
+    if project == "ennoic-test":
+        from . import policy, service
+        import database
+        owners = {v.strip() for v in os.environ.get("ENNOIC_REMINDER_ACCOUNT_IDS", "").split(",") if v.strip()}
+        if (os.environ.get("ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT") != "true"
+                or not policy.enabled() or len(owners) != 1 or device.get("user_id") not in owners
+                or origin() != "https://ennoic.onrender.com"):
+            raise PermissionError("Shared Firebase requires an explicitly scoped single-owner pilot.")
+        with database.connection() as db:
+            if service.mode(db) != "owner_pilot":
+                raise PermissionError("Shared Firebase is forbidden outside owner-pilot mode.")
+    return project
+
+
 class FcmTransport:
     def send(self, device, payload):
         if os.environ.get("ENNOIC_REMINDER_SEND_APPROVED") != "true":
@@ -71,13 +95,13 @@ class FcmTransport:
             raise RuntimeError("Expired payload; no network request made.")
         from google.oauth2 import service_account
         from google.auth.transport.requests import AuthorizedSession
-        project = os.environ["ENNOIC_REMINDER_FIREBASE_PROJECT"]
-        if project == "ennoic-test" or not re.fullmatch(r"[a-z][a-z0-9-]{4,62}", project):
-            raise RuntimeError("Private POC Firebase project is forbidden for integrated delivery.")
+        project = firebase_project(device)
         credentials = service_account.Credentials.from_service_account_file(
             os.environ["ENNOIC_REMINDER_FCM_CREDENTIALS"], scopes=["https://www.googleapis.com/auth/firebase.messaging"])
         if credentials.project_id != project:
             raise RuntimeError("Firebase project mismatch.")
+        if project == "ennoic-test" and credentials.service_account_email != "ennoic-owner-pilot@ennoic-test.iam.gserviceaccount.com":
+            raise PermissionError("A dedicated owner-pilot sender is required; staging credentials are forbidden.")
         data = sign(payload)
         with AuthorizedSession(credentials, refresh_timeout=5) as client:
             result = client.post(f"https://fcm.googleapis.com/v1/projects/{project}/messages:send", json={"message": {

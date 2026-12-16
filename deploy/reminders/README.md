@@ -82,3 +82,40 @@ for FCM token encryption is independent of the Flask session secret. The app pin
 the invitation public key returned by its fixed-origin authenticated pairing;
 rotating that signing key requires a fresh pairing. Do not replace inaccessible
 keys with fallback keys or reuse the PythonAnywhere/`ennoic-test` credentials.
+
+## Private owner pilot preparation (December 2026)
+
+The existing `ennoic-test` Android registration may be reused for the private
+single-owner pilot. Its staging service-account key must not be reused. The new
+`ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT` gate defaults false; enabling it permits
+the shared broker only in `owner_pilot` mode, with exactly one allowlisted account,
+the fixed production origin and a dedicated
+`ennoic-owner-pilot@ennoic-test.iam.gserviceaccount.com` sender. All ordinary feature,
+delivery and consent gates still apply. Limited/general releases require a
+separate Firebase project. The signed v2 protocol, production pairing key,
+installation generation and native state remain separate from the POC.
+
+`prepare-firebase-pilot.cjs` defaults to read-only inspection using the existing
+Firebase CLI login. After Google reauthentication, its explicit `--apply` option
+can prepare a free dedicated principal, a custom role containing only
+`cloudmessaging.messages.create` and a credential outside the repository. It
+verifies billing is unlinked before changes, preserves existing IAM bindings and
+uses Google's etag to reject concurrent policy replacement. It never enables
+APIs/billing, changes staging grants, deploys credentials or sends messages.
+If IAM preparation stops after a partial change, inspect its state before retrying;
+do not regenerate keys or overwrite the private policy backup blindly.
+
+The supervised `scripts/reminder_pilot.py --config <external-private-json>` command
+defaults to read-only PostgreSQL inspection. It never loads `.env` or installs a
+scheduler. Real execution additionally requires `--run-approved`, all explicit
+delivery gates, a single owner, owner-pilot runtime mode and dedicated credentials.
+Sessions are bounded to ten minutes. The live flag must not be used before the
+user explicitly approves a real notification/call test.
+
+The free supervised option is a local worker session while the existing API is
+already responsive during an attended test. It is not unattended production
+hosting: PC sleep, connectivity loss or API cold start stops delivery/leases
+safely. No keepalive service or sleep bypass is configured. Render Free has no free
+worker/cron and its API can sleep; PythonAnywhere Free cannot run this PostgreSQL
+worker or provide a dependable periodic scheduler. The isolated PythonAnywhere
+test app must stay separate.
