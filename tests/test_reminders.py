@@ -2,6 +2,7 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, date
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -248,6 +249,38 @@ class ReminderTests(unittest.TestCase):
         self.assertEqual(result.status_code,200)
         with self.assertRaises(PermissionError):service.authenticate(self.native_token)
         self.assertEqual(self.client.post('/api/reminders/native/pair/claim',json=payload).status_code,404)
+
+    def test_browser_paste_preserves_native_code_and_completes_pairing_delivery_off(self):
+        service.set_mode('off')
+        service.save_preferences(self.user['id'],{'enabled':False,'calls_enabled':False})
+        class CodeInput(HTMLParser):
+            attributes = None
+            def handle_starttag(self, tag, attrs):
+                values = dict(attrs)
+                if tag == 'input' and values.get('name') == 'code':
+                    self.attributes = values
+        for path in ('/reminders/pair', '/api/reminders/pair'):
+            form = self.client.get(path)
+            self.assertEqual(form.status_code, 200)
+            parser = CodeInput(); parser.feed(form.get_data(as_text=True))
+            self.assertIsNotNone(parser.attributes)
+            attrs = parser.attributes
+            pair = self.client.post('/api/reminders/native/pair/start',json={'fcm_token':'fixture-device-token-not-real'}).json
+            # Browser paste obeys maxlength; direct POST alone missed truncation.
+            pasted = pair['code'][:int(attrs['maxlength'])]
+            self.assertEqual(pasted, pair['code'])
+            self.assertEqual(int(attrs['minlength']), len(pair['code']))
+            self.assertTrue(re.fullmatch(attrs['pattern'], pasted))
+            approval = self.client.post(path,data={'code':pasted,'approve':'yes'})
+            self.assertIn(b'Approval saved.', approval.data)
+            result = self.client.post('/api/reminders/native/pair/claim',json={**pair,'native_consent':True,
+                'capabilities':{'notifications':True,'telecom':True,'calls':True,'full_screen':False}})
+            self.assertEqual(result.status_code, 200)
+            with database.connection() as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) AS n FROM reminder_pairs').fetchone()['n'], 0)
+        self.assertFalse(self.sender.messages)
+        with database.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) AS n FROM reminder_deliveries').fetchone()['n'],0)
 
     def test_pairing_installed_android_code_contract_and_real_expiry_while_delivery_off(self):
         service.set_mode('off')

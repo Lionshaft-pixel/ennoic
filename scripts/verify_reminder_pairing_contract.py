@@ -1,7 +1,9 @@
-"""No-network contract test: real Flask pairing replies vs the APK's Java policy."""
+"""No-network contract test: Flask pairing, browser paste, and APK Java policy."""
 import argparse
+from html.parser import HTMLParser
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,12 +25,32 @@ def main():
         fixture=ReminderTests(methodName='runTest')
         try:
             fixture.setUp()
+            class CodeInput(HTMLParser):
+                attributes = None
+                def handle_starttag(self, tag, attrs):
+                    values = dict(attrs)
+                    if tag == 'input' and values.get('name') == 'code':
+                        self.attributes = values
+            form=fixture.client.get('/reminders/pair')
+            assert form.status_code==200
+            parser=CodeInput();parser.feed(form.get_data(as_text=True))
+            assert parser.attributes is not None
+            attributes=parser.attributes
             samples=[]
             for _ in range(32):
                 response=fixture.client.post('/api/reminders/native/pair/start',json={'fcm_token':'fixture-token-no-real-delivery'})
                 assert response.status_code==200
                 pair=response.json
                 assert pair['expires']==fixture.at+300
+                pasted=pair['code'][:int(attributes['maxlength'])]
+                assert pasted==pair['code'], 'Browser input truncates the native pairing code'
+                assert int(attributes['minlength'])==len(pasted)
+                assert re.fullmatch(attributes['pattern'],pasted)
+                approval=fixture.client.post('/reminders/pair',data={'code':pasted,'approve':'yes'})
+                assert approval.status_code==200 and b'Approval saved.' in approval.data
+                claim=fixture.client.post('/api/reminders/native/pair/claim',json={**pair,'native_consent':True,
+                    'capabilities':{'notifications':True,'telecom':True,'calls':True,'full_screen':False}})
+                assert claim.status_code==200
                 for now,expected in ((fixture.at,True),(fixture.at+299,True),(fixture.at+300,False)):
                     samples.append(f"{pair['code']}|{pair['expires']}|{now}|{str(expected).lower()}")
             samples.append('A1B2C3D4|400|100|false')
@@ -61,6 +83,7 @@ public final class PairingContract {
             print('FAIL: a current backend pairing reply was rejected by the unchanged native policy.')
             return 1
         print(result.stdout.strip())
+        print('Browser paste, approval and native claim: 32 full fixture flows passed.')
     return 0
 
 if __name__=='__main__':sys.exit(main())

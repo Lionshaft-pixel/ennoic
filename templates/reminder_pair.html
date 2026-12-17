@@ -3,7 +3,7 @@
 <p>Approve only the code displayed in Ennoic Reminders on your own device. This replaces your previous reminder device. Call preferences are controlled separately in Settings.</p>
 {% if message %}<p role="status"><strong>{{ message }}</strong></p>{% endif %}
 {% if not success %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<label>Pairing code <input name="code" maxlength="8" minlength="8" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+<label>Pairing code (10 characters) <input name="code" maxlength="10" minlength="10" pattern="[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjklmnpqrstuvwxyz23456789]{10}" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
 <label><input type="checkbox" name="approve" value="yes" required>I approve connecting this installation to my Ennoic account.</label>
 <button type="submit">Approve this device</button></form>{% endif %}
 <p><a href="/settings">Return to settings</a></p></main></body></html>
