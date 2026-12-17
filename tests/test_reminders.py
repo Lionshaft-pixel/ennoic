@@ -249,6 +249,39 @@ class ReminderTests(unittest.TestCase):
         with self.assertRaises(PermissionError):service.authenticate(self.native_token)
         self.assertEqual(self.client.post('/api/reminders/native/pair/claim',json=payload).status_code,404)
 
+    def test_pairing_installed_android_code_contract_and_real_expiry_while_delivery_off(self):
+        service.set_mode('off')
+        service.save_preferences(self.user['id'],{'enabled':False,'calls_enabled':False})
+        def start():
+            response=self.client.post('/api/reminders/native/pair/start',json={'fcm_token':'fixture-device-token-not-real'})
+            self.assertEqual(response.status_code,200)
+            pair=response.json
+            # v0.4.1's unchanged PairingCodePolicy is the client wire contract.
+            self.assertRegex(pair['code'],r'\A[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}\Z')
+            self.assertEqual(pair['expires'],self.at+300)
+            with database.connection() as db:
+                row=db.execute('SELECT expires FROM reminder_pairs WHERE id=?',(pair['pair_id'],)).fetchone()
+                self.assertEqual(row['expires'],pair['expires'])
+            return pair
+        def claim(pair):
+            return self.client.post('/api/reminders/native/pair/claim',json={**pair,'native_consent':True,
+                'capabilities':{'notifications':True,'telecom':True,'calls':True,'full_screen':False}})
+        pair=start()
+        self.at=pair['expires']-1
+        approved=self.client.post('/reminders/pair',data={'code':pair['code'],'approve':'yes'})
+        self.assertIn(b'Approval saved',approved.data)
+        self.assertEqual(claim(pair).status_code,200)
+        pair=start()
+        self.client.post('/reminders/pair',data={'code':pair['code'],'approve':'yes'})
+        self.at=pair['expires']
+        self.assertEqual(claim(pair).status_code,404)
+        with database.connection() as db:
+            pref=service.preferences(db,self.user['id'])
+            self.assertFalse(pref['enabled']);self.assertFalse(pref['calls_enabled'])
+            self.assertEqual(service.mode(db),'off')
+            self.assertEqual(db.execute('SELECT COUNT(*) AS n FROM reminder_invitations').fetchone()['n'],0)
+        self.assertFalse(self.sender.messages)
+
     def test_date_only_dst_gap_fold_and_strict_minutes(self):
         remind,due=policy.schedule('2026-03-08',150,'America/New_York')
         self.assertEqual(datetime.fromtimestamp(remind,timezone.utc).hour,7)

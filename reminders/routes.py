@@ -179,13 +179,18 @@ def pair_start():
         raise ValueError("Invalid device token.")
     # Validate configuration before accepting any installation identifiers.
     transport.origin()
-    encrypted, code, secret, pair_id = transport.encrypt(token), secrets.token_hex(4).upper(), service.uid(), service.uid()
+    encrypted, secret, pair_id = transport.encrypt(token), service.uid(), service.uid()
+    # Wire contract with the installed Android pairing/clipboard validator:
+    # ten unambiguous base-32 characters (50 bits), not eight hex characters.
+    code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(10))
     with service.transaction() as db:
-        db.execute("DELETE FROM reminder_pairs WHERE expires<=?", (service.now(),))
+        at = service.now()
+        expires = at + 300
+        db.execute("DELETE FROM reminder_pairs WHERE expires<=?", (at,))
         if db.execute("SELECT COUNT(*) AS n FROM reminder_pairs").fetchone()["n"] >= 100:
             abort(429)
-        db.execute("INSERT INTO reminder_pairs(id,code_hash,secret_hash,fcm,expires) VALUES(?,?,?,?,?)", (pair_id, service.digest(code), service.digest(secret), encrypted, service.now()+300))
-    return jsonify(pair_id=pair_id, code=code, claim_secret=secret, expires=service.now()+300)
+        db.execute("INSERT INTO reminder_pairs(id,code_hash,secret_hash,fcm,expires) VALUES(?,?,?,?,?)", (pair_id, service.digest(code), service.digest(secret), encrypted, expires))
+    return jsonify(pair_id=pair_id, code=code, claim_secret=secret, expires=expires)
 
 
 @bp.post("/native/pair/claim")
