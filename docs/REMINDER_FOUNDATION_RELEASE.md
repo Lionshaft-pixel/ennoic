@@ -105,3 +105,40 @@ References: [Render deploys](https://render.com/docs/deploys),
 [rollbacks](https://render.com/docs/rollbacks),
 [free-plan behavior](https://render.com/docs/free),
 [cron pricing](https://render.com/docs/cronjobs).
+
+## Owner-pilot call authorization timeout fix — 18 December 2026
+
+In the separately approved owner pilot, native v0.4.3 posted the normal reminder
+and its receipt, then call preparation failed with SocketTimeoutException after
+4,922 ms. Telecom submission was never reached. The server's `ringing` state
+meant authorization had run; it was not evidence that Android displayed a call.
+The bounded runner expired that invitation and restored runtime off.
+
+The native call-action route now authenticates and acts in one transaction,
+locking runtime then account in the existing order. One joined snapshot checks
+current bearer/auth version, account and invitation ownership, task state and
+revision, preferences/consent, quiet/busy hours, runtime and selected device.
+It shares the existing eligibility policy with normal reminders. No auth or
+eligibility result is cached. Prepare uses five SQL executions instead of
+eighteen across two transactions. The five-second lease begins after lock and
+snapshot acquisition, with expiry and eligibility checked at that same instant.
+Client call timeouts, invitation expiry, lease duration, quotas and no-retry
+behavior are unchanged. Answer does not complete the task or extend repeated
+playback authorization. Slow/failed actions log only a controlled action name,
+outcome and duration; identifiers, tokens, payloads and exception text are omitted.
+
+Verification used disposable SQLite fixtures and seven actual loopback PostgreSQL
+tests, including completion/kill races, lock order and query count. The broader
+reminder suite passed (49 tests plus seven separately executed PostgreSQL tests),
+then nine native tests passed including the additional log-privacy regression.
+Twenty-two task regression tests passed. The fixture benchmark measured SQL
+round trips, not deployed network latency; physical confirmation is still required.
+
+No migration or APK replacement is required. A fresh 26-table production dump was
+restored and row-verified on loopback before rollout. Runtime remains off and no
+delivery runner is active during deployment. Environment/secrets, single-owner
+allowlist, main settings UI, account/task/billing code and PythonAnywhere staging
+are unchanged. Rollback is the previous backend revision
+`a11fa2f0a1f4ac8ab46359857743fe511bc71c4d`; no database rollback is needed.
+The failed invitation remains in history and has consumed its task's call budget;
+a later deliberate physical test must respect that budget and the user cooldown.

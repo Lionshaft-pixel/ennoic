@@ -1,5 +1,6 @@
 """No-network integration tests against disposable real-account/task fixtures."""
 import base64
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, date
 from html.parser import HTMLParser
@@ -440,6 +441,91 @@ class ReminderTests(unittest.TestCase):
         worker.tick(at=self.at,transport=self.sender)
         self.assertEqual(self.sender.messages[-1]['payload']['type'],'reminder')
         with self.assertRaises(ValueError):service.save_preferences(self.user['id'],{'calls_enabled':True})
+
+    def test_native_call_auth_and_action_share_one_transaction(self):
+        _,_,invite=self.invitation()
+        original=database.connection
+        statements=[]; checkouts=[]
+        class Measured:
+            def __init__(self,db):self.db=db
+            def execute(self,sql,args=()):
+                statements.append(sql)
+                return self.db.execute(sql,args)
+        @contextmanager
+        def measured():
+            checkouts.append(True)
+            with original() as db:yield Measured(db)
+        # The route must not fall back to the old authenticate/second transaction.
+        with patch('database.connection',measured),patch('reminders.service.authenticate',side_effect=AssertionError('extra auth transaction')):
+            response=app.app.test_client().post('/api/reminders/native/invitations/'+invite+'/prepare',
+                headers={'Authorization':'Bearer '+self.native_token},json={})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json,{'state':'ringing','lease_until':self.at+5})
+        self.assertEqual(len(checkouts),1)
+        # SQLite BEGIN + authenticated device + one context read + mutation.
+        self.assertEqual(len(statements),4)
+
+    def test_native_call_cookie_cannot_replace_device_bearer(self):
+        _,_,invite=self.invitation()
+        path='/api/reminders/native/invitations/'+invite+'/prepare'
+        self.assertEqual(self.client.post(path,json={}).status_code,401)
+        self.assertEqual(self.client.post(path,headers={'Authorization':'Bearer '+service.uid()},json={}).status_code,401)
+        self.assertEqual(self.client.post('/api/reminders/native/invitations/unavailable/prepare',headers={'Authorization':'Bearer '+self.native_token},json={}).status_code,404)
+        with database.connection() as db:
+            self.assertEqual(db.execute('SELECT state FROM reminder_invitations WHERE id=?',(invite,)).fetchone()['state'],'sent')
+
+    def test_native_call_uses_fresh_clock_after_snapshot_not_request_entry(self):
+        _,_,invite=self.invitation()
+        snapshot=service.call_snapshot
+        def delayed(*args):
+            result=snapshot(*args);self.at+=3;return result
+        with patch('reminders.service.call_snapshot',side_effect=delayed):
+            result=service.native_invitation_action(self.native_token,invite,'prepare')
+        self.assertEqual(result['lease_until'],self.at+5)
+        self.at+=27
+        with self.assertRaises(ValueError):service.native_invitation_action(self.native_token,invite,'prepare')
+
+    def test_native_snapshot_preserves_existing_eligibility_and_selected_device(self):
+        _,cycle,invite=self.invitation()
+        with service.transaction(self.user['id']) as db:
+            row,info,selected=service.call_snapshot(db,self.bound,invite)
+            self.assertEqual(selected,self.device_id)
+            self.assertEqual(service.eligibility_snapshot(info,True,row['runtime'],self.at,calling=True)[0],
+                             service.eligibility(db,cycle,self.at,calling=True)[0])
+        # A newer installation supersedes the old one even if both rows remain.
+        with service.transaction() as db:
+            db.execute('INSERT INTO reminder_devices(id,user_id,token_hash,fcm,auth_version,generation,capabilities,created_at,last_seen) SELECT ?,user_id,?,fcm,auth_version,?,capabilities,?,last_seen FROM reminder_devices WHERE id=?',
+                ('new-device',service.digest(service.uid()),'new-generation',self.at+1,self.device_id))
+        with self.assertRaises(ValueError):service.native_invitation_action(self.native_token,invite,'prepare')
+
+    def test_native_snapshot_rechecks_revocation_auth_version_and_consent(self):
+        _,_,invite=self.invitation()
+        service.native_invitation_action(self.native_token,invite,'prepare')
+        service.disable_calls(self.user['id'])
+        with self.assertRaises(ValueError):service.native_invitation_action(self.native_token,invite,'renew')
+        with database.connection() as db:
+            db.execute('UPDATE users SET auth_version=auth_version+1 WHERE id=?',(self.user['id'],))
+        with self.assertRaises(PermissionError):service.native_invitation_action(self.native_token,invite,'answer')
+
+    def test_native_snapshot_scopes_invitation_owner_and_rejects_bad_token_early(self):
+        _,_,invite=self.invitation()
+        with patch('database.connection',side_effect=AssertionError('malformed token reached DB')):
+            for token in (None,'short','x'*129):
+                with self.assertRaises(PermissionError):service.native_invitation_action(token,invite,'prepare')
+        with database.connection() as db:
+            db.execute('UPDATE reminder_invitations SET user_id=? WHERE id=?',(self.other['id'],invite))
+        with self.assertRaises(LookupError):service.native_invitation_action(self.native_token,invite,'prepare')
+
+    def test_native_call_latency_log_omits_identifiers_and_untrusted_action(self):
+        _,_,invite=self.invitation()
+        with self.assertLogs(app.app.logger,level='WARNING') as captured:
+            response=app.app.test_client().post('/api/reminders/native/invitations/'+invite+'/private-action-marker',
+                headers={'Authorization':'Bearer '+self.native_token},json={})
+        self.assertEqual(response.status_code,409)
+        log='\n'.join(captured.output)
+        self.assertIn('action=invalid outcome=error duration_ms=',log)
+        for secret in (self.native_token,invite,self.device_id,self.user['id'],'private-action-marker'):
+            self.assertNotIn(secret,log)
 
 
 if __name__=='__main__':unittest.main()

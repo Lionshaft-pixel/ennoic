@@ -2,7 +2,8 @@
 import json
 import secrets
 import os
-from flask import Blueprint, abort, jsonify, request, render_template
+import time
+from flask import Blueprint, abort, jsonify, request, render_template, current_app
 from flask_login import current_user, login_required, user_logged_out
 import database
 from . import policy, service, transport
@@ -21,11 +22,15 @@ def data():
     return value
 
 
-def device():
+def device_token():
     header = request.headers.get("Authorization", "")
     if not header.startswith("Bearer "):
         raise PermissionError()
-    return service.authenticate(header[7:])
+    return header[7:]
+
+
+def device():
+    return service.authenticate(device_token())
 
 
 def capabilities(value):
@@ -270,7 +275,17 @@ def delivery_action(delivery_id, action):
 
 @bp.post("/native/invitations/<invitation_id>/<action>")
 def call_action(invitation_id, action):
-    return jsonify(service.invitation_action(device(), invitation_id, action, service.now()))
+    started, outcome = time.perf_counter(), "error"
+    try:
+        result = service.native_invitation_action(device_token(), invitation_id, action)
+        outcome = "ok"
+        return jsonify(result)
+    finally:
+        # Controlled action name/timing only: no tokens, IDs, payloads or errors.
+        safe_action = action if action in {"prepare", "renew", "answer", "decline", "missed", "ended"} else "invalid"
+        duration = round((time.perf_counter()-started)*1000)
+        log = current_app.logger.warning if duration >= 1000 or outcome != "ok" else current_app.logger.info
+        log("reminder_call_action action=%s outcome=%s duration_ms=%d", safe_action, outcome, duration)
 
 
 def register(app, csrf, limiter):

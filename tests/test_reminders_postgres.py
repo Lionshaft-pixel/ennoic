@@ -45,8 +45,9 @@ class RealPostgresReminders(unittest.TestCase):
         clock=patch('reminders.service.now',return_value=self.at);clock.start();self.addCleanup(clock.stop)
         service.set_mode('owner_pilot')
         service.save_preferences(self.user['id'],{'enabled':True,'calls_enabled':True,'consent':policy.CONSENT,'zone':'UTC','blocked':[]})
+        self.native_token=secrets.token_urlsafe(32)
         with service.transaction() as db:
-            db.execute('INSERT INTO reminder_devices(id,user_id,token_hash,fcm,auth_version,generation,capabilities,created_at,last_seen) VALUES(?,?,?,?,?,?,?,?,?)',('fixture-device',self.user['id'],service.digest('fixture-token-not-used-for-auth'),transport.encrypt('not-real-fcm'),0,'g',json.dumps({'notifications':True,'telecom':True,'calls':True}),self.at,self.at))
+            db.execute('INSERT INTO reminder_devices(id,user_id,token_hash,fcm,auth_version,generation,capabilities,created_at,last_seen) VALUES(?,?,?,?,?,?,?,?,?)',('fixture-device',self.user['id'],service.digest(self.native_token),transport.encrypt('not-real-fcm'),0,'g',json.dumps({'notifications':True,'telecom':True,'calls':True}),self.at,self.at))
         self.sender=transport.SimulationTransport()
 
     def cleanup_schema(self):
@@ -124,3 +125,43 @@ class RealPostgresReminders(unittest.TestCase):
         with self.assertRaises(ValueError):service.invitation_action(device,invitation,'renew',call_at+1)
         with database.connection() as db:
             self.assertEqual(db.execute('SELECT state FROM reminder_invitations WHERE id=?',(invitation,)).fetchone()['state'],'cancelled')
+
+    def test_native_call_query_budget_and_locks(self):
+        self.normal_cycle();_,call_at=self.post_normals();worker.tick(at=call_at,transport=self.sender)
+        invitation=next(x['payload']['id'] for x in self.sender.messages if x['payload']['type']=='invite')
+        original=database.PostgresConnection.execute; statements=[]
+        def measured(db,statement,args=()):
+            statements.append(statement)
+            return original(db,statement,args)
+        with patch.object(database.PostgresConnection,'execute',measured),patch('reminders.service.now',return_value=call_at):
+            response=service.native_invitation_action(self.native_token,invitation,'prepare')
+        self.assertEqual(response,{'state':'ringing','lease_until':call_at+5})
+        # BEGIN, runtime lock, bearer+account lock, joined snapshot, mutation.
+        self.assertEqual(len(statements),5)
+        self.assertIn('reminder_control',statements[1]);self.assertIn('FOR UPDATE',statements[1])
+        self.assertIn('FOR UPDATE OF u',statements[2])
+
+    def test_native_prepare_racing_completion_is_revoked(self):
+        task,_=self.normal_cycle();_,call_at=self.post_normals();worker.tick(at=call_at,transport=self.sender)
+        invitation=next(x['payload']['id'] for x in self.sender.messages if x['payload']['type']=='invite')
+        def prepare():
+            try:return service.native_invitation_action(self.native_token,invitation,'prepare')
+            except ValueError:return None
+        with patch('reminders.service.now',return_value=call_at),ThreadPoolExecutor(max_workers=2) as pool:
+            prepared=pool.submit(prepare)
+            completed=pool.submit(task_store.set_task_status,task['id'],'completed',user_id=self.user['id'])
+            prepared.result();completed.result()
+            with self.assertRaises(ValueError):service.native_invitation_action(self.native_token,invitation,'answer')
+        with database.connection() as db:
+            self.assertEqual(db.execute('SELECT state FROM reminder_invitations WHERE id=?',(invitation,)).fetchone()['state'],'cancelled')
+
+    def test_native_answer_racing_kill_cannot_renew(self):
+        self.normal_cycle();_,call_at=self.post_normals();worker.tick(at=call_at,transport=self.sender)
+        invitation=next(x['payload']['id'] for x in self.sender.messages if x['payload']['type']=='invite')
+        def answer():
+            try:return service.native_invitation_action(self.native_token,invitation,'answer')
+            except ValueError:return None
+        with patch('reminders.service.now',return_value=call_at),ThreadPoolExecutor(max_workers=2) as pool:
+            response=pool.submit(answer);stopped=pool.submit(service.set_mode,'off')
+            response.result();stopped.result()
+            with self.assertRaises(ValueError):service.native_invitation_action(self.native_token,invitation,'renew')

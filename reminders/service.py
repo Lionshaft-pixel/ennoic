@@ -170,10 +170,16 @@ def eligibility(db, cycle_id, at, *, calling=False, answered=False, shadow=False
     info = context(db, cycle_id)
     if not info:
         return "missing", None
+    return eligibility_snapshot(info, account(db, info[0]["user_id"]), mode(db), at,
+                                calling=calling, answered=answered, shadow=shadow)
+
+
+def eligibility_snapshot(info, user, runtime, at, *, calling=False, answered=False, shadow=False):
+    """The same policy for ordinary reads and the locked native call snapshot."""
     cycle, pref, task, settings = info
-    if not account(db, cycle["user_id"]):
+    if not user:
         return "account_disabled", info
-    if mode(db) not in {"normal_only", "owner_pilot", "limited"} and not (shadow and mode(db) == "shadow"):
+    if runtime not in {"normal_only", "owner_pilot", "limited"} and not (shadow and runtime == "shadow"):
         return "mode_disabled", info
     if cycle["state"] in {"cancelled", "consumed"} or not answered and (cycle["state"] == "acked" or cycle["ack_at"]):
         return "acknowledged_or_cancelled", info
@@ -187,7 +193,7 @@ def eligibility(db, cycle_id, at, *, calling=False, answered=False, shadow=False
         return "quiet_or_busy", info
     if not calling:
         return ("too_early" if at < cycle["remind_at"] else "stale" if at > cycle["remind_at"] + 7200 else "eligible"), info
-    if mode(db) == "normal_only":
+    if runtime == "normal_only":
         return "calls_disabled", info
     import os
     if os.environ.get("ENNOIC_REMINDER_CALLS_ENABLED") != "true" or not pref["calls_enabled"] or pref["consent_version"] != policy.CONSENT:
@@ -258,14 +264,26 @@ def prune_history(user_id):
         return db.execute("DELETE FROM reminder_cycles WHERE user_id=? AND remind_at<? AND state IN ('cancelled','acked','consumed') AND NOT EXISTS (SELECT 1 FROM reminder_invitations i WHERE i.cycle_id=reminder_cycles.id AND i.issued>=?)", (user_id, now()-30*86400, now()-30*86400)).rowcount
 
 
-def authenticate(token):
+def validate_device_token(token):
     if not isinstance(token, str) or not 32 <= len(token) <= 128:
         raise PermissionError()
+
+
+def authenticate_locked(db, token, *, lock_user=False):
+    validate_device_token(token)
+    sql = "SELECT d.* FROM reminder_devices d JOIN users u ON u.id=d.user_id WHERE d.token_hash=? AND d.revoked=0 AND u.auth_version=d.auth_version AND u.email_verified=1 AND u.deleted_at IS NULL"
+    if lock_user and database.uses_postgres():
+        sql += " FOR UPDATE OF u"
+    row = db.execute(sql, (digest(token),)).fetchone()
+    if not row or not policy.allowed(row["user_id"]):
+        raise PermissionError()
+    return dict(row)
+
+
+def authenticate(token):
+    validate_device_token(token)
     with transaction() as db:
-        row = db.execute("SELECT d.* FROM reminder_devices d JOIN users u ON u.id=d.user_id WHERE d.token_hash=? AND d.revoked=0 AND u.auth_version=d.auth_version AND u.email_verified=1 AND u.deleted_at IS NULL", (digest(token),)).fetchone()
-        if not row or not policy.allowed(row["user_id"]):
-            raise PermissionError()
-        return dict(row)
+        return authenticate_locked(db, token)
 
 
 def recheck_device(db, device):
@@ -275,40 +293,96 @@ def recheck_device(db, device):
         raise PermissionError()
 
 
+def call_snapshot(db, device, invitation_id):
+    """One fresh joined read under the runtime/account locks, with no auth cache.
+
+    Candidate devices are ordered exactly as active_device(); capabilities remain
+    parsed in Python so SQLite and PostgreSQL use identical selection rules.
+    """
+    columns = {"c": ("id", "user_id", "task_id", "task_ref", "revision", "generation",
+                      "pref_version", "remind_at", "due_at", "state", "posted_at", "ack_at"),
+               "p": ("enabled", "calls_enabled", "consent_version", "zone", "delay_seconds",
+                      "blocked_json", "busy_until", "version"),
+               "t": ("id", "status", "reminder_revision"),
+               "s": ("task_id", "armed", "generation", "snoozed_until")}
+    selected = ",".join(f"{alias}.{key} AS {alias}_{key}" for alias, keys in columns.items() for key in keys)
+    rows = db.execute("""SELECT i.*, r.mode AS runtime, candidate.id AS candidate_id,
+        candidate.capabilities AS candidate_capabilities, """ + selected + """
+        FROM reminder_devices d JOIN users u ON u.id=d.user_id
+        JOIN reminder_control r ON r.id=1
+        LEFT JOIN reminder_invitations i ON i.device_id=d.id AND i.user_id=d.user_id AND i.id=?
+        LEFT JOIN reminder_cycles c ON c.id=i.cycle_id AND c.user_id=d.user_id
+        LEFT JOIN reminder_preferences p ON p.user_id=d.user_id
+        LEFT JOIN tasks t ON t.id=c.task_id AND t.user_id=d.user_id
+        LEFT JOIN reminder_task_settings s ON s.task_id=c.task_id AND s.user_id=d.user_id
+        LEFT JOIN reminder_devices candidate ON candidate.user_id=d.user_id AND candidate.revoked=0 AND candidate.auth_version=u.auth_version
+        WHERE d.id=? AND d.user_id=? AND d.token_hash=? AND d.revoked=0
+          AND u.auth_version=d.auth_version AND u.email_verified=1 AND u.deleted_at IS NULL
+        ORDER BY candidate.created_at DESC""", (invitation_id, device["id"], device["user_id"], device["token_hash"])).fetchall()
+    if not rows or not policy.allowed(device["user_id"]):
+        raise PermissionError()
+    row = dict(rows[0])
+    if row["id"] is None or row["c_id"] is None:
+        raise LookupError("Invitation unavailable.")
+    info = tuple({key: row[f"{alias}_{key}"] for key in keys} for alias, keys in columns.items())
+    # Missing joined rows must fail closed rather than fabricate eligible state.
+    info = (info[0], info[1], info[2] if row["t_id"] else None, info[3] if row["s_task_id"] else None)
+    candidate_id = None
+    for candidate in rows:
+        if candidate["candidate_id"] is None:
+            continue
+        caps = json.loads(candidate["candidate_capabilities"])
+        if caps.get("notifications") is True and caps.get("telecom") is True and caps.get("calls") is True:
+            candidate_id = candidate["candidate_id"]
+            break
+    return row, info, candidate_id
+
+
+def native_invitation_action(token, invitation_id, action):
+    # Authenticate and act within ONE transaction, always runtime then user lock.
+    # Releasing/reacquiring those locks used to double the network round trips.
+    validate_device_token(token)
+    with transaction() as db:
+        device = authenticate_locked(db, token, lock_user=True)
+        return apply_invitation_action(db, device, invitation_id, action)
+
+
 def invitation_action(device, invitation_id, action, at):
     with transaction(device["user_id"]) as db:
-        recheck_device(db, device)
-        row = db.execute("SELECT * FROM reminder_invitations WHERE id=? AND user_id=? AND device_id=?", (invitation_id, device["user_id"], device["id"])).fetchone()
-        if not row:
-            raise LookupError("Invitation unavailable.")
-        row = dict(row)
-        if action in {"decline", "missed", "ended"}:
-            target = {"decline": "declined", "missed": "missed", "ended": "ended"}[action]
-            if row["state"] == target:
-                return {"state": target}
-            if row["state"] in {"cancelled", "declined", "missed", "ended"} or action == "ended" and row["state"] != "answered":
-                raise ValueError("Invitation is no longer active.")
-            if action in {"decline", "missed"} and row["state"] == "answered":
-                raise ValueError("An answered call can only end.")
-            db.execute("UPDATE reminder_invitations SET state=?,lease_until=0 WHERE id=?", (target, invitation_id))
-            db.execute("UPDATE reminder_cycles SET state='consumed' WHERE id=? AND state NOT IN ('acked','cancelled')", (row["cycle_id"],))
+        return apply_invitation_action(db, device, invitation_id, action, at)
+
+
+def apply_invitation_action(db, device, invitation_id, action, at=None):
+    row, info, selected_id = call_snapshot(db, device, invitation_id)
+    # Do not spend the online lease while waiting for locks/snapshot reads.
+    # All eligibility/deadline checks use this same fresh instant.
+    at = now() if at is None else at
+    if action in {"decline", "missed", "ended"}:
+        target = {"decline": "declined", "missed": "missed", "ended": "ended"}[action]
+        if row["state"] == target:
             return {"state": target}
-        if action not in {"prepare", "renew", "answer"}:
-            raise ValueError("Unknown call action.")
-        reason, _ = eligibility(db, row["cycle_id"], at, calling=True, answered=row["state"] == "answered")
-        selected = active_device(db, device["user_id"], calling=True)
-        deadline = row["playback_until"] if row["state"] == "answered" else row["expires"]
-        if reason != "eligible" or not selected or selected["id"] != device["id"] or deadline <= at or row["state"] not in {"reserved", "sent", "unknown", "ringing", "answered"}:
-            raise ValueError("Call no longer authorized.")
-        if action == "answer" and row["state"] != "answered":
-            # Invitation expiry limits ringing, not an already authorized recording.
-            # A repeated Answer must never extend this bounded playback deadline.
-            deadline = at + 20
-            db.execute("UPDATE reminder_invitations SET playback_until=? WHERE id=?", (deadline, invitation_id))
-        lease = min(at + 5, deadline)
-        state = "answered" if action == "answer" or row["state"] == "answered" else "ringing"
-        db.execute("UPDATE reminder_invitations SET state=?,lease_until=? WHERE id=?", (state, lease, invitation_id))
-        if action == "answer":
-            # Do not call acknowledge(), which cancels this invitation's own playback.
-            db.execute("UPDATE reminder_cycles SET state='acked',ack_at=? WHERE id=?", (at, row["cycle_id"]))
-        return {"state": state, "lease_until": lease}
+        if row["state"] in {"cancelled", "declined", "missed", "ended"} or action == "ended" and row["state"] != "answered":
+            raise ValueError("Invitation is no longer active.")
+        if action in {"decline", "missed"} and row["state"] == "answered":
+            raise ValueError("An answered call can only end.")
+        db.execute("UPDATE reminder_invitations SET state=?,lease_until=0 WHERE id=?", (target, invitation_id))
+        db.execute("UPDATE reminder_cycles SET state='consumed' WHERE id=? AND state NOT IN ('acked','cancelled')", (row["cycle_id"],))
+        return {"state": target}
+    if action not in {"prepare", "renew", "answer"}:
+        raise ValueError("Unknown call action.")
+    reason, _ = eligibility_snapshot(info, True, row["runtime"], at, calling=True, answered=row["state"] == "answered")
+    deadline = row["playback_until"] if row["state"] == "answered" else row["expires"]
+    if reason != "eligible" or selected_id != device["id"] or deadline <= at or row["state"] not in {"reserved", "sent", "unknown", "ringing", "answered"}:
+        raise ValueError("Call no longer authorized.")
+    if action == "answer" and row["state"] != "answered":
+        # Invitation expiry limits ringing, not an already authorized recording.
+        # A repeated Answer must never extend this bounded playback deadline.
+        deadline = at + 20
+        row["playback_until"] = deadline
+    lease = min(at + 5, deadline)
+    state = "answered" if action == "answer" or row["state"] == "answered" else "ringing"
+    db.execute("UPDATE reminder_invitations SET state=?,lease_until=?,playback_until=? WHERE id=?", (state, lease, row["playback_until"], invitation_id))
+    if action == "answer":
+        # Do not call acknowledge(), which cancels this invitation's own playback.
+        db.execute("UPDATE reminder_cycles SET state='acked',ack_at=? WHERE id=?", (at, row["cycle_id"]))
+    return {"state": state, "lease_until": lease}
