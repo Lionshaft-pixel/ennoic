@@ -1,5 +1,5 @@
 """Transactional reminder state. All delivery is performed outside transactions."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import secrets
@@ -20,19 +20,20 @@ def uid():
     return secrets.token_urlsafe(24)
 
 
-def lock_account(db, user_id):
+def lock_account(db, user_id, *, shared_runtime=False):
     db.execute("BEGIN IMMEDIATE")
     if database.uses_postgres():
         # One lock order for global kill, worker and browser/device mutations.
-        db.execute("SELECT id FROM reminder_control WHERE id=1 FOR UPDATE").fetchone()
+        runtime_lock="SHARE" if policy.v2() and (user_id or shared_runtime) else "UPDATE"
+        db.execute("SELECT id FROM reminder_control WHERE id=1 FOR "+runtime_lock).fetchone()
         if user_id:
             db.execute("SELECT id FROM users WHERE id=? FOR UPDATE", (user_id,)).fetchone()
 
 
 @contextmanager
-def transaction(user_id=None):
+def transaction(user_id=None, *, shared_runtime=False):
     with database.connection() as db:
-        lock_account(db, user_id)
+        lock_account(db, user_id,shared_runtime=shared_runtime)
         yield db
 
 
@@ -49,7 +50,7 @@ def preferences(db, user_id):
     row = db.execute("SELECT * FROM reminder_preferences WHERE user_id=?", (user_id,)).fetchone()
     return dict(row) if row else {"user_id": user_id, "enabled": 0, "calls_enabled": 0,
         "consent_version": None, "consent_at": None, "zone": "UTC", "minute": 1080,
-        "delay_seconds": 1800, "blocked_json": "[]", "busy_until": 0, "version": 0}
+        "delay_seconds": 1800, "blocked_json": "[]", "busy_until": 0, "version": 0, **({"intensity":"balanced"} if policy.v2() else {})}
 
 
 def cancel(db, user_id, cycle_id=None, reason="disabled"):
@@ -77,11 +78,11 @@ def set_mode(value):
                 db.execute("UPDATE reminder_task_settings SET armed=0 WHERE user_id=?", (row["user_id"],))
 
 
-def save_preferences(user_id, data):
-    keys = {"enabled", "calls_enabled", "consent", "zone", "minute", "delay_seconds", "blocked", "busy_until"}
+def save_preferences(user_id, data, *, _db=None):
+    keys = {"enabled", "calls_enabled", "consent", "zone", "minute", "delay_seconds", "blocked", "busy_until"} | ({"intensity"} if policy.v2() else set())
     if not isinstance(data, dict) or set(data) - keys:
         raise ValueError("Unsupported reminder setting.")
-    with transaction(user_id) as db:
+    with (nullcontext(_db) if _db is not None else transaction(user_id)) as db:
         if not account(db, user_id):
             raise PermissionError()
         old = preferences(db, user_id)
@@ -91,10 +92,10 @@ def save_preferences(user_id, data):
                 if type(data[key]) is not bool:
                     raise ValueError("Switches must be true or false.")
                 value[key] = int(data[key])
-        if value["calls_enabled"] and (not old["calls_enabled"] or old["consent_version"] != policy.CONSENT):
-            if data.get("consent") != policy.CONSENT or not value["enabled"]:
+        if value["calls_enabled"] and (not old["calls_enabled"] or old["consent_version"] != policy.consent()):
+            if data.get("consent") != policy.consent() or not value["enabled"]:
                 raise ValueError("Explicit current call consent and normal reminders are required.")
-            value["consent_version"], value["consent_at"] = policy.CONSENT, now()
+            value["consent_version"], value["consent_at"] = policy.consent(), now()
         if not value["enabled"]:
             value["calls_enabled"] = 0
         if "zone" in data:
@@ -107,10 +108,14 @@ def save_preferences(user_id, data):
             value["blocked_json"] = json.dumps(policy.intervals(data["blocked"]), separators=(",", ":"))
         if value["enabled"] and not old["enabled"] and "blocked" not in data:
             value["blocked_json"] = json.dumps([{"days": list(range(7)), "start": 1320, "end": 480}])
+        if policy.v2() and "intensity" in data:
+            if data["intensity"] not in {"gentle","balanced","persistent"}:
+                raise ValueError("Choose Gentle, Balanced or Persistent.")
+            value["intensity"]=data["intensity"]
         # Every schedule/consent change cancels old work. User must rearm explicitly.
         cancel(db, user_id, reason="preferences_changed")
         db.execute("UPDATE reminder_task_settings SET armed=0 WHERE user_id=?", (user_id,))
-        columns = ["enabled", "calls_enabled", "consent_version", "consent_at", "zone", "minute", "delay_seconds", "blocked_json", "busy_until"]
+        columns = ["enabled", "calls_enabled", "consent_version", "consent_at", "zone", "minute", "delay_seconds", "blocked_json", "busy_until"] + (["intensity"] if policy.v2() else [])
         db.execute("INSERT INTO reminder_preferences(user_id) VALUES(?) ON CONFLICT(user_id) DO NOTHING", (user_id,))
         db.execute("UPDATE reminder_preferences SET " + ",".join(f"{key}=?" for key in columns) + ",version=version+1 WHERE user_id=?", [value[key] for key in columns] + [user_id])
         return preferences(db, user_id)
@@ -128,16 +133,20 @@ def disable_calls(user_id):
         db.execute("UPDATE reminder_invitations SET state='cancelled',cancel_pending=1,lease_until=0 WHERE user_id=? AND state IN ('reserved','sent','unknown','ringing','answered')", (user_id,))
 
 
-def arm(user_id, task_id, *, minute=None, snooze=0):
-    with transaction(user_id) as db:
+def arm(user_id, task_id, *, minute=None, snooze=0, automatic=False, _db=None):
+    with (nullcontext(_db) if _db is not None else transaction(user_id)) as db:
         user, pref = account(db, user_id), preferences(db, user_id)
         task = db.execute("SELECT * FROM tasks WHERE id=? AND user_id=?", (task_id, user_id)).fetchone()
         if not user or not task:
             raise LookupError("Task not found.")
         if not pref["enabled"] or task["status"] != "open" or not task["due_date"]:
             raise ValueError("Enable reminders and choose an open task with a deadline.")
+        if policy.v2() and automatic:
+            existing=db.execute("SELECT id FROM reminder_cycles WHERE user_id=? AND task_ref=? AND revision=? AND (state IN ('acked','consumed') OR pref_version=? AND state IN ('planned','notified')) LIMIT 1",(user_id,task_id,task["reminder_revision"],pref["version"])).fetchone()
+            if existing:
+                return existing["id"]
         minute = pref["minute"] if minute is None else policy.integer(minute, 0, 1439, "Reminder minute")
-        remind_at, due_at = policy.schedule(task["due_date"], minute, pref["zone"], snooze)
+        remind_at, due_at = policy.schedule(task["due_date"], minute, pref["zone"], snooze,dict(task).get("due_time") if policy.v2() else None)
         remind_at = policy.next_allowed(pref, remind_at)
         if remind_at < now() - 7200 and not snooze:
             raise ValueError("This reminder time is stale; choose Remind later to schedule a fresh reminder.")
@@ -149,8 +158,19 @@ def arm(user_id, task_id, *, minute=None, snooze=0):
         db.execute("INSERT INTO reminder_task_settings(task_id,user_id) VALUES(?,?) ON CONFLICT(task_id) DO NOTHING", (task_id, user_id))
         db.execute("UPDATE reminder_task_settings SET armed=1,minute=?,snoozed_until=?,generation=generation+1 WHERE task_id=? AND user_id=?", (minute, snooze, task_id, user_id))
         generation = db.execute("SELECT generation FROM reminder_task_settings WHERE task_id=?", (task_id,)).fetchone()["generation"]
+        if policy.v2():
+            db.execute("UPDATE reminder_task_settings SET opt_out=0 WHERE task_id=? AND user_id=?",(task_id,user_id))
+            episode_key=str(task["due_date"])+"T"+(dict(task).get("due_time") or "date-only")
+            previous=db.execute("SELECT 1 FROM reminder_episodes WHERE user_id=? AND task_ref=? LIMIT 1",(user_id,task_id)).fetchone()
+            used=db.execute("SELECT calls_used FROM reminder_task_settings WHERE task_id=? AND user_id=?",(task_id,user_id)).fetchone()["calls_used"]
+            db.execute("INSERT INTO reminder_episodes(user_id,task_ref,episode_key,calls_used) VALUES(?,?,?,?) ON CONFLICT(user_id,task_ref,episode_key) DO NOTHING",(user_id,task_id,episode_key,0 if previous else used))
         cycle_id = uid()
         db.execute("INSERT INTO reminder_cycles(id,user_id,task_id,task_ref,revision,generation,pref_version,remind_at,due_at) VALUES(?,?,?,?,?,?,?,?,?)", (cycle_id, user_id, task_id, task_id, task["reminder_revision"], generation, pref["version"], remind_at, due_at))
+        if policy.v2():
+            db.execute("UPDATE reminder_cycles SET episode_key=? WHERE id=?",(episode_key,cycle_id))
+            origin=db.execute("SELECT conversation_id FROM reminder_task_origins WHERE task_id=? AND user_id=?",(task_id,user_id)).fetchone()
+            if origin:
+                db.execute("UPDATE reminder_cycles SET conversation_id=? WHERE id=?",(origin["conversation_id"],cycle_id))
         db.execute("INSERT INTO reminder_jobs(id,cycle_id,kind,run_at) VALUES(?,?,'normal',?)", ("normal:" + cycle_id, cycle_id, remind_at))
         return cycle_id
 
@@ -196,8 +216,17 @@ def eligibility_snapshot(info, user, runtime, at, *, calling=False, answered=Fal
     if runtime == "normal_only":
         return "calls_disabled", info
     import os
-    if os.environ.get("ENNOIC_REMINDER_CALLS_ENABLED") != "true" or not pref["calls_enabled"] or pref["consent_version"] != policy.CONSENT:
+    if os.environ.get("ENNOIC_REMINDER_CALLS_ENABLED") != "true" or not pref["calls_enabled"] or pref["consent_version"] != policy.consent():
         return "calls_disabled", info
+    if policy.v2():
+        if not cycle.get("escalation_allowed",1):
+            return "not_recommended",info
+        if not cycle.get("warning_posted_at"):
+            return "warning_not_posted",info
+        earliest=cycle.get("next_call_at")
+        if not earliest:
+            return "too_early",info
+        return ("too_early" if at<earliest else "stale" if at>earliest+7200 else "eligible"),info
     if not cycle["posted_at"]:
         return "normal_not_posted", info
     earliest = policy.next_allowed(pref, max(cycle["due_at"], cycle["posted_at"] + pref["delay_seconds"]))
@@ -208,6 +237,7 @@ def active_device(db, user_id, *, calling=False):
     rows = db.execute("SELECT d.* FROM reminder_devices d JOIN users u ON u.id=d.user_id WHERE d.user_id=? AND d.revoked=0 AND d.auth_version=u.auth_version AND u.deleted_at IS NULL ORDER BY d.created_at DESC", (user_id,)).fetchall()
     for row in rows:
         caps = json.loads(row["capabilities"])
+        if policy.v2() and caps.get("protocol")!=2:continue
         if caps.get("notifications") is True and (not calling or caps.get("telecom") is True and caps.get("calls") is True):
             return dict(row)
     return None
@@ -231,6 +261,10 @@ def posted(device, delivery_id, at):
         if reason != "eligible":
             raise ValueError("Reminder is no longer eligible.")
         cycle, pref, _, _ = info
+        if policy.v2():
+            from . import public
+            public.posted(db,dict(row),cycle,pref,at)
+            return cycle["id"]
         db.execute("UPDATE reminder_cycles SET state='notified',posted_at=COALESCE(posted_at,?) WHERE id=?", (at, cycle["id"]))
         posted_at = db.execute("SELECT posted_at FROM reminder_cycles WHERE id=?", (cycle["id"],)).fetchone()["posted_at"]
         planned = policy.next_allowed(pref, max(cycle["due_at"], posted_at + pref["delay_seconds"]))
@@ -305,6 +339,9 @@ def call_snapshot(db, device, invitation_id):
                       "blocked_json", "busy_until", "version"),
                "t": ("id", "status", "reminder_revision"),
                "s": ("task_id", "armed", "generation", "snoozed_until")}
+    if policy.v2():
+        columns["c"] += ("warning_posted_at","next_call_at","conversation_id","episode_key","escalation_allowed")
+        columns["p"] += ("intensity",)
     selected = ",".join(f"{alias}.{key} AS {alias}_{key}" for alias, keys in columns.items() for key in keys)
     rows = db.execute("""SELECT i.*, r.mode AS runtime, candidate.id AS candidate_id,
         candidate.capabilities AS candidate_capabilities, """ + selected + """
@@ -332,19 +369,20 @@ def call_snapshot(db, device, invitation_id):
         if candidate["candidate_id"] is None:
             continue
         caps = json.loads(candidate["candidate_capabilities"])
+        if policy.v2() and caps.get("protocol")!=2:continue
         if caps.get("notifications") is True and caps.get("telecom") is True and caps.get("calls") is True:
             candidate_id = candidate["candidate_id"]
             break
     return row, info, candidate_id
 
 
-def native_invitation_action(token, invitation_id, action):
+def native_invitation_action(token, invitation_id, action, *, expected_zone=None):
     # Authenticate and act within ONE transaction, always runtime then user lock.
     # Releasing/reacquiring those locks used to double the network round trips.
     validate_device_token(token)
-    with transaction() as db:
+    with transaction(shared_runtime=True) as db:
         device = authenticate_locked(db, token, lock_user=True)
-        return apply_invitation_action(db, device, invitation_id, action)
+        return apply_invitation_action(db, device, invitation_id, action, expected_zone=expected_zone)
 
 
 def invitation_action(device, invitation_id, action, at):
@@ -352,7 +390,7 @@ def invitation_action(device, invitation_id, action, at):
         return apply_invitation_action(db, device, invitation_id, action, at)
 
 
-def apply_invitation_action(db, device, invitation_id, action, at=None):
+def apply_invitation_action(db, device, invitation_id, action, at=None, *, expected_zone=None):
     row, info, selected_id = call_snapshot(db, device, invitation_id)
     # Do not spend the online lease while waiting for locks/snapshot reads.
     # All eligibility/deadline checks use this same fresh instant.
@@ -366,8 +404,14 @@ def apply_invitation_action(db, device, invitation_id, action, at=None):
         if action in {"decline", "missed"} and row["state"] == "answered":
             raise ValueError("An answered call can only end.")
         db.execute("UPDATE reminder_invitations SET state=?,lease_until=0 WHERE id=?", (target, invitation_id))
-        db.execute("UPDATE reminder_cycles SET state='consumed' WHERE id=? AND state NOT IN ('acked','cancelled')", (row["cycle_id"],))
+        if policy.v2():
+            from . import public
+            public.terminal(db,row,info,target,at)
+        else:
+            db.execute("UPDATE reminder_cycles SET state='consumed' WHERE id=? AND state NOT IN ('acked','cancelled')", (row["cycle_id"],))
         return {"state": target}
+    if policy.v2() and expected_zone is not None and info[1]["zone"]!=expected_zone:
+        raise ValueError("Device time zone changed. Refresh reminder availability first.")
     if action not in {"prepare", "renew", "answer"}:
         raise ValueError("Unknown call action.")
     reason, _ = eligibility_snapshot(info, True, row["runtime"], at, calling=True, answered=row["state"] == "answered")
@@ -383,6 +427,24 @@ def apply_invitation_action(db, device, invitation_id, action, at=None):
     state = "answered" if action == "answer" or row["state"] == "answered" else "ringing"
     db.execute("UPDATE reminder_invitations SET state=?,lease_until=?,playback_until=? WHERE id=?", (state, lease, row["playback_until"], invitation_id))
     if action == "answer":
+        if policy.v2():
+            from . import public
+            public.terminal(db,row,info,"answered",at)
         # Do not call acknowledge(), which cancels this invitation's own playback.
         db.execute("UPDATE reminder_cycles SET state='acked',ack_at=? WHERE id=?", (at, row["cycle_id"]))
+        db.execute("UPDATE reminder_jobs SET state='cancelled',reason='answered' WHERE cycle_id=? AND state IN ('pending','leased')",(row["cycle_id"],))
     return {"state": state, "lease_until": lease}
+
+
+def snooze_delivery(device,delivery_id,at):
+    with transaction(device["user_id"]) as db:
+        recheck_device(db,device)
+        row=db.execute("SELECT c.task_id,c.state FROM reminder_deliveries d JOIN reminder_cycles c ON c.id=d.cycle_id WHERE d.id=? AND d.device_id=? AND d.user_id=?",(delivery_id,device["id"],device["user_id"])).fetchone()
+        if not row or not row["task_id"]:raise LookupError()
+        prior=db.execute("SELECT cycle_id FROM reminder_snoozes WHERE delivery_id=?",(delivery_id,)).fetchone()
+        if prior:return prior["cycle_id"]
+        if row["state"] not in {"planned","notified"}:
+            raise ValueError("This reminder is no longer pending. Open Ennoic to reschedule it.")
+        cycle=arm(device["user_id"],row["task_id"],snooze=at+900,_db=db)
+        db.execute("INSERT INTO reminder_snoozes(delivery_id,cycle_id) VALUES(?,?)",(delivery_id,cycle))
+        return cycle

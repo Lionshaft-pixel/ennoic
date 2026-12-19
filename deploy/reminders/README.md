@@ -6,9 +6,10 @@ files are an alternative runner template for an approved always-running Linux
 host, not a request to buy a server or enable a timer.
 
 Use `requirements-reminders.txt` for the API/runner when deliberately building the
-integration. The normal production dependency file and Render configuration are
-unchanged. Keep `worker.env.example` values disabled; put actual secrets in a
-host-managed private environment file, never in this directory.
+integration. `render.yaml` keeps reminder, call, delivery and provider gates
+explicitly false and sets only the production origin/project identifiers. Keep
+`worker.env.example` values disabled; put actual secrets in a host-managed private
+environment file, never in this directory.
 
 The worker command is a bounded tick, suitable for an independently approved
 one-minute cron/timer. It has no Flask daemon thread, and database leases and

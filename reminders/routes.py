@@ -35,7 +35,11 @@ def device():
 
 def capabilities(value):
     keys = {"notifications", "telecom", "calls", "full_screen"}
-    if not isinstance(value, dict) or set(value) != keys or any(type(v) is not bool for v in value.values()):
+    if policy.v2() and isinstance(value,dict) and "protocol" in value:
+        if type(value["protocol"]) is not int or value["protocol"]!=2:
+            raise ValueError("Update the Ennoic app to connect reminders.")
+        keys=keys|{"protocol"}
+    if not isinstance(value, dict) or set(value) != keys or any(type(v) is not bool for k,v in value.items() if k!="protocol"):
         raise ValueError("Provide current notification and calling capabilities.")
     return json.dumps(value, separators=(",", ":"))
 
@@ -80,8 +84,10 @@ def settings():
         devices = [dict(r) for r in db.execute("SELECT id,revoked,capabilities,last_seen FROM reminder_devices WHERE user_id=? ORDER BY created_at DESC", (current_user.id,)).fetchall()]
         tasks = [dict(r) for r in db.execute("SELECT t.id,t.title,t.due_date,t.status,COALESCE(s.armed,0) AS armed FROM tasks t LEFT JOIN reminder_task_settings s ON s.task_id=t.id AND s.user_id=t.user_id WHERE t.user_id=? ORDER BY t.due_date,t.created_at", (current_user.id,)).fetchall()]
         cycles = [dict(r) for r in db.execute("SELECT id,task_ref,state,remind_at,posted_at,ack_at FROM reminder_cycles WHERE user_id=? ORDER BY remind_at DESC LIMIT 50", (current_user.id,)).fetchall()]
+        if policy.v2():
+            return jsonify(preferences=pref, devices=[{"id":d["id"],"connected":not bool(d["revoked"])} for d in devices],consent=policy.consent(),public_ui=True)
         return jsonify(preferences=pref, devices=devices, tasks=tasks, reminders=cycles,
-                       mode=service.mode(db), consent=policy.CONSENT, limits=policy.limits(),
+                       mode=service.mode(db), consent=policy.consent(), limits=policy.limits(),
                        delivery_approved=os.environ.get("ENNOIC_REMINDER_SEND_APPROVED") == "true",
                        calls_server_enabled=os.environ.get("ENNOIC_REMINDER_CALLS_ENABLED") == "true")
 
@@ -90,7 +96,7 @@ def settings():
 @login_required
 def save_settings():
     service.save_preferences(current_user.id, data())
-    return jsonify(saved=True, message="Settings saved. Existing pending reminders were cancelled; rearm selected tasks.")
+    return jsonify(saved=True, message="Reminder preferences saved." if policy.v2() else "Settings saved. Existing pending reminders were cancelled; rearm selected tasks.")
 
 
 @bp.post("/calls/off")
@@ -117,6 +123,8 @@ def configure_task(task_id):
         for row in db.execute("SELECT id FROM reminder_cycles WHERE task_ref=? AND user_id=?", (task_id, current_user.id)).fetchall():
             service.cancel(db, current_user.id, row["id"], "task_disarmed")
         db.execute("UPDATE reminder_task_settings SET armed=0 WHERE task_id=? AND user_id=?", (task_id, current_user.id))
+        if policy.v2():
+            db.execute("UPDATE reminder_task_settings SET opt_out=1 WHERE task_id=? AND user_id=?",(task_id,current_user.id))
     return jsonify(disabled=True)
 
 
@@ -238,7 +246,13 @@ def sync_device():
             if not isinstance(token, str) or not 20 <= len(token) <= 4096:
                 raise ValueError("Invalid device token.")
             db.execute("UPDATE reminder_devices SET fcm=? WHERE id=?", (transport.encrypt(token), bound["id"]))
+            if policy.v2():
+                db.execute("UPDATE reminder_devices SET fcm_hash=? WHERE id=?",(service.digest(token),bound["id"]))
         db.execute("UPDATE reminder_devices SET capabilities=?,last_seen=? WHERE id=?", (caps, service.now(), bound["id"]))
+        if policy.v2() and "zone" in value:
+            policy.zone(value["zone"])
+            if service.preferences(db,bound["user_id"])["zone"]!=value["zone"]:
+                service.save_preferences(bound["user_id"],{"zone":value["zone"]},_db=db)
         pref = service.preferences(db, bound["user_id"])
         return jsonify(state="paired", zone=pref["zone"], calls_enabled=bool(pref["calls_enabled"]))
 
@@ -255,21 +269,27 @@ def delivery_action(delivery_id, action):
     bound, at = device(), service.now()
     if action == "posted":
         return jsonify(cycle_id=service.posted(bound, delivery_id, at), state="posted")
+    if action == "snooze" and policy.v2():
+        return jsonify(cycle_id=service.snooze_delivery(bound,delivery_id,at))
     with service.transaction(bound["user_id"]) as db:
         service.recheck_device(db, bound)
-        row = db.execute("SELECT cycle_id,expires FROM reminder_deliveries WHERE id=? AND device_id=? AND user_id=?", (delivery_id, bound["id"], bound["user_id"])).fetchone()
+        row = db.execute("SELECT * FROM reminder_deliveries WHERE id=? AND device_id=? AND user_id=?", (delivery_id, bound["id"], bound["user_id"])).fetchone()
         if not row:
             raise LookupError()
         if action == "ack":
             service.acknowledge(db, bound["user_id"], row["cycle_id"], at)
             return jsonify(acknowledged=True)
         if action == "validate":
+            if policy.v2():
+                expected=data().get("device_zone");policy.zone(expected)
+                if service.preferences(db,bound["user_id"])["zone"]!=expected:
+                    raise ValueError("Device time zone changed. Refresh reminders first.")
             if row["expires"] <= at:
                 raise LookupError()
             reason, _ = service.eligibility(db, row["cycle_id"], at)
             if reason != "eligible":
                 raise ValueError("Reminder no longer eligible.")
-            return jsonify(state="valid")
+            return jsonify(state="valid",warning=bool(policy.v2() and row["stage"]==1))
         raise ValueError("Unknown delivery action.")
 
 
@@ -277,7 +297,10 @@ def delivery_action(delivery_id, action):
 def call_action(invitation_id, action):
     started, outcome = time.perf_counter(), "error"
     try:
-        result = service.native_invitation_action(device_token(), invitation_id, action)
+        expected=None
+        if policy.v2() and action in {"prepare","renew","answer"}:
+            expected=data().get("device_zone");policy.zone(expected)
+        result = service.native_invitation_action(device_token(), invitation_id, action,expected_zone=expected)
         outcome = "ok"
         return jsonify(result)
     finally:
@@ -289,13 +312,15 @@ def call_action(invitation_id, action):
 
 
 def register(app, csrf, limiter):
+    from .public_routes import install
+    native_public,browser_public=install(bp)
     app.register_blueprint(bp)
     # Browser entry outside /api/ gets the existing login redirect behavior.
     app.add_url_rule("/reminders/pair", "reminder_pair_page", approve_pair, methods=["GET", "POST"])
-    for view in (pair_start, pair_claim, sync_device, revoke_native, delivery_action, call_action):
+    for view in (pair_start, pair_claim, sync_device, revoke_native, delivery_action, call_action, *native_public):
         csrf.exempt(view)
-        app.view_functions["reminders."+view.__name__] = limiter.limit("5 per minute" if view is pair_start else "120 per minute")(view)
-    for view in (save_settings, configure_task, ack, snooze, revoke, approve_pair, prune_history, calls_off):
+        app.view_functions["reminders."+view.__name__] = limiter.limit("5 per minute" if view is pair_start or view.__name__=="enroll_start" else "120 per minute")(view)
+    for view in (save_settings, configure_task, ack, snooze, revoke, approve_pair, prune_history, calls_off, *browser_public):
         app.view_functions["reminders."+view.__name__] = limiter.limit("30 per minute")(view)
     # The browser-friendly alias must use the same authenticated, rate-limited
     # approval handler as the API-prefixed page.

@@ -156,6 +156,13 @@ Use the actual installed build-tools version if it differs. `npm run install-apk
 
 ## Release build workflow
 
+The reminder integration candidate is built separately from the legacy TWA
+release: run `.\android\reminders\build-private.ps1 -ReleaseCandidate` from the
+repository root. It runs release assembly, JVM tests and lint with a bounded
+Gradle heap and serial compiler, then writes a timestamped `PRIVATE` APK under
+`android/build`. This is a local QA artifact only; physical-device acceptance
+and production authorization/delivery remain separate gates.
+
 Bubblewrap's interactive CLI remains available separately. Run its doctor and allow it to configure supported JDK/SDK dependencies, including command-line tools if required:
 
 ```powershell

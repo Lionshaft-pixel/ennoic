@@ -35,7 +35,7 @@ const els = {
   taskEditorForm: $("task-editor-form"), taskEditorTitle: $("task-editor-title"),
   taskTitle: $("task-title-input"), taskDescription: $("task-description-input"),
   taskProject: $("task-project-input"), taskDeadline: $("task-deadline-input"),
-  taskPriority: $("task-priority-input"), taskFormError: $("task-form-error"),
+  taskDueTime: $("task-due-time-input"), taskPriority: $("task-priority-input"), taskFormError: $("task-form-error"),
   cancelTask: $("cancel-task"), saveTask: $("save-task"),
 };
 
@@ -1239,6 +1239,7 @@ function openTaskEditor(task = null) {
   els.taskDescription.value = task?.description ?? "";
   els.taskProject.value = task?.project ?? "";
   els.taskDeadline.value = task?.due_date ?? "";
+  if(els.taskDueTime)els.taskDueTime.value=task?.due_time??"";
   els.taskPriority.value = task?.priority ?? "medium";
   els.taskFormError.hidden = true;
   resumeTaskAndroidBack = window.EnnoicAndroidBack?.suspendDialog();
@@ -1255,6 +1256,7 @@ async function saveTask(event) {
     description: els.taskDescription.value.trim() || null,
     project: els.taskProject.value.trim() || null,
     due_date: els.taskDeadline.value || null,
+    ...(els.taskDueTime?{due_time:els.taskDueTime.value||null}:{}),
     priority: els.taskPriority.value,
   };
   try {
@@ -1290,12 +1292,19 @@ els.createTask.addEventListener("click", () => openTaskEditor());
 els.cancelTask.addEventListener("click", () => els.taskEditor.close());
 els.taskEditorForm.addEventListener("submit", saveTask);
 
-function messageEl({ role, text, truncated = false, task_confirmations = [] }) {
+function messageEl({ role, text, kind, reminder_proposal, truncated = false, task_confirmations = [] }) {
   const div = document.createElement("div");
   div.className = `message ${role}`;
+  if (kind === "reminder_event") {
+    div.className="message reminder-event";div.setAttribute("role","status");div.textContent=text;return div;
+  }
   if (role === "user") div.textContent = text;
   else {
     div.append(formatReply(text));
+    if (reminder_proposal && typeof reminder_proposal.id === "string") {
+      const review=document.createElement("button");review.type="button";review.className="settings-button";review.textContent="Confirm reminder preference";
+      review.onclick=async()=>{review.disabled=true;try{const response=await fetch("/api/reminders/proposals/"+encodeURIComponent(reminder_proposal.id)+"/confirm",{method:"POST",credentials:"same-origin",headers:{"X-CSRFToken":document.querySelector('meta[name="csrf-token"]').content}});const result=await response.json();review.textContent=response.ok?result.message:result.error||"Please ask Ennoic again.";}catch(e){review.textContent="Could not confirm. Please review reminder settings.";}};div.append(review);
+    }
     if (truncated) {
       const notice = document.createElement("p");
       notice.className = "truncation-notice";
@@ -1532,6 +1541,7 @@ async function getReply(convo) {
       text: result.reply,
       truncated: result.truncated,
       task_confirmations: result.task_confirmations,
+      reminder_proposal: result.reminder_proposal,
     });
     saveConversations();
     if (convo.id === activeId) renderThread();
@@ -1572,6 +1582,7 @@ async function requestReply(convo) {
     reply: data.reply,
     truncated: data.truncated === true,
     task_confirmations: Array.isArray(data.task_confirmations) ? data.task_confirmations : [],
+    reminder_proposal: data.reminder_proposal,
     resolved_proposal_id: data.resolved_proposal_id,
     title_token: data.title_token,
   };
@@ -1794,3 +1805,23 @@ requestJSON("/api/conversations")
     conversationsStartedDuringLoad.clear();
   });
 if (!mobile.matches) els.input.focus();
+
+
+// Pull reminder/call events on return to Ennoic, respecting the existing
+// conversation-history entitlement endpoint. Never replace an in-flight turn.
+async function refreshReminderChatEvents(){
+  if(document.hidden||loading||!initialHistoryLoaded||els.app.dataset.reminderEvents!=="true")return;
+  try{
+    const {conversations:saved}=await requestJSON("/api/conversations");
+    if(loading)return;let changed=false;
+    for(const remote of saved){
+      const events=remote.messages.filter(m=>typeof m.event_id==="string");if(!events.length)continue;
+      let local=conversations.find(c=>c.id===remote.id);
+      if(!local){conversations.push({...remote,serverPersisted:true});changed=true;continue;}
+      for(const event of events){if(!local.messages.some(m=>m.event_id===event.event_id)){local.messages.push(event);changed=true;}}
+    }
+    if(changed){saveConversations();render();}
+  }catch{/* Existing sign-in/connection UI handles unavailable history. */}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)void refreshReminderChatEvents();});
+window.addEventListener("focus",()=>void refreshReminderChatEvents());

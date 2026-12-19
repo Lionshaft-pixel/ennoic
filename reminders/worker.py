@@ -49,30 +49,68 @@ def reserve(job, at):
         cycle = info[0]
         device = service.active_device(db, cycle["user_id"], calling=job["kind"] == "call")
         if not device:
+            if policy.v2() and job["kind"]=="normal":
+                from . import public
+                recent=db.execute("SELECT COUNT(*) AS n FROM reminder_events WHERE user_id=? AND kind='assistant_reminder' AND created_at>?",(cycle["user_id"],at-86400)).fetchone()["n"]
+                if recent<10:
+                    public.event(db,cycle,"assistant_reminder","A task deadline needs your attention: "+info[2]["title"][:200],"in-app:"+cycle["id"])
+                db.execute("UPDATE reminder_cycles SET state='consumed' WHERE id=?",(cycle["id"],))
+                complete(db,job,"in_app_only")
+                return None,"in_app_only"
             complete(db, job, "no_permitted_device")
             return None, "no_permitted_device"
         if job["kind"] == "call":
             limits = policy.limits()
             recent = db.execute("SELECT COUNT(*) AS n,MAX(issued) AS last FROM reminder_invitations WHERE user_id=? AND issued>?", (cycle["user_id"], at-86400)).fetchone()
+            if policy.v2():
+                episode=db.execute("SELECT calls_used,declined FROM reminder_episodes WHERE user_id=? AND task_ref=? AND episode_key=?",(cycle["user_id"],cycle["task_ref"],cycle["episode_key"])).fetchone()
+                if not episode or episode["declined"] or episode["calls_used"]>=policy.episode_limit():
+                    complete(db,job,"episode_stopped");return None,"episode_stopped"
             per_task = db.execute("SELECT calls_used FROM reminder_task_settings WHERE user_id=? AND task_id=?", (cycle["user_id"], cycle["task_ref"])).fetchone()["calls_used"]
-            if recent["n"] >= limits["daily"] or per_task >= limits["task"] or recent["last"] is not None and at-recent["last"] < limits["cooldown"]:
+            if recent["n"] >= limits["daily"] or (not policy.v2() and per_task >= limits["task"]) or recent["last"] is not None and at-recent["last"] < limits["cooldown"]:
+                if policy.v2():
+                    # Leave quota accounting intact. Plan the next permissible
+                    # instant rather than lose a job to a temporary cooldown.
+                    earliest=at+60
+                    if recent["n"]>=limits["daily"]:
+                        oldest=db.execute("SELECT MIN(issued) AS first FROM reminder_invitations WHERE user_id=? AND issued>?",(cycle["user_id"],at-86400)).fetchone()["first"]
+                        earliest=max(earliest,oldest+86401)
+                    elif recent["last"] is not None:
+                        earliest=max(earliest,recent["last"]+limits["cooldown"])
+                    complete(db,job,"quota_or_cooldown",retry_at=earliest)
+                    return None,"quota_or_cooldown"
                 complete(db, job, "quota_or_cooldown")
                 return None, "quota_or_cooldown"
-            duplicate = db.execute("SELECT id FROM reminder_invitations WHERE cycle_id=?", (cycle["id"],)).fetchone()
+            duplicate = db.execute("SELECT id FROM reminder_invitations WHERE cycle_id=?"+(" AND attempt=?" if policy.v2() else ""), (cycle["id"],job["attempt"]) if policy.v2() else (cycle["id"],)).fetchone()
             if duplicate:
                 complete(db, job, "already_reserved")
                 return None, "already_reserved"
             invitation_id, expires = service.uid(), at+30
-            db.execute("INSERT INTO reminder_invitations(id,cycle_id,user_id,device_id,task_ref,issued,expires) VALUES(?,?,?,?,?,?,?)", (invitation_id, cycle["id"], cycle["user_id"], device["id"], cycle["task_ref"], at, expires))
+            if policy.v2():
+                db.execute("INSERT INTO reminder_invitations(id,cycle_id,user_id,device_id,task_ref,issued,expires,attempt) VALUES(?,?,?,?,?,?,?,?)",(invitation_id,cycle["id"],cycle["user_id"],device["id"],cycle["task_ref"],at,expires,job["attempt"]))
+            else:
+                db.execute("INSERT INTO reminder_invitations(id,cycle_id,user_id,device_id,task_ref,issued,expires) VALUES(?,?,?,?,?,?,?)", (invitation_id, cycle["id"], cycle["user_id"], device["id"], cycle["task_ref"], at, expires))
+            if policy.v2():
+                db.execute("UPDATE reminder_invitations SET attempt=? WHERE id=?",(job["attempt"],invitation_id))
+                db.execute("UPDATE reminder_episodes SET calls_used=calls_used+1 WHERE user_id=? AND task_ref=? AND episode_key=?",(cycle["user_id"],cycle["task_ref"],cycle["episode_key"]))
+                from . import public
+                public.event(db,cycle,"call_attempt","Ennoic attempted a reminder call.",invitation_id+":attempt")
             db.execute("UPDATE reminder_task_settings SET calls_used=calls_used+1 WHERE task_id=? AND user_id=?", (cycle["task_ref"], cycle["user_id"]))
             table, packet_type = "reminder_invitations", "invite"
         else:
-            duplicate = db.execute("SELECT id FROM reminder_deliveries WHERE cycle_id=? AND device_id=?", (cycle["id"], device["id"])).fetchone()
+            if policy.v2():
+                recent_normal=db.execute("SELECT COUNT(*) AS n FROM reminder_deliveries WHERE user_id=? AND issued>?",(cycle["user_id"],at-86400)).fetchone()["n"]
+                if recent_normal>=10:
+                    complete(db,job,"notification_daily_cap",retry_at=at+3600);return None,"notification_daily_cap"
+            duplicate = db.execute("SELECT id FROM reminder_deliveries WHERE cycle_id=? AND device_id=?"+(" AND stage=?" if policy.v2() else ""), (cycle["id"],device["id"],job["stage"]) if policy.v2() else (cycle["id"],device["id"])).fetchone()
             if duplicate:
                 complete(db, job, "already_reserved")
                 return None, "already_reserved"
             invitation_id, expires = service.uid(), at+300
-            db.execute("INSERT INTO reminder_deliveries(id,cycle_id,user_id,device_id,issued,expires) VALUES(?,?,?,?,?,?)", (invitation_id, cycle["id"], cycle["user_id"], device["id"], at, expires))
+            if policy.v2():
+                db.execute("INSERT INTO reminder_deliveries(id,cycle_id,user_id,device_id,issued,expires,stage) VALUES(?,?,?,?,?,?,?)",(invitation_id,cycle["id"],cycle["user_id"],device["id"],at,expires,job["stage"]))
+            else:
+                db.execute("INSERT INTO reminder_deliveries(id,cycle_id,user_id,device_id,issued,expires) VALUES(?,?,?,?,?,?)", (invitation_id, cycle["id"], cycle["user_id"], device["id"], at, expires))
             table, packet_type = "reminder_deliveries", "reminder"
         complete(db, job, "reserved")
         return {"id": invitation_id, "table": table, "device": device, "cycle": cycle["id"],
@@ -93,6 +131,10 @@ def tick(*, at=None, transport=None, batch=20):
         if os.environ.get("ENNOIC_REMINDER_SEND_APPROVED") != "true":
             return {"mode": mode, "processed": 0, "reason": "delivery_not_approved"}
         transport = FcmTransport()
+    if policy.v2():
+        from . import public
+        public.maintenance(at)
+        public.reconcile(at)
     owner, results = service.uid(), []
     for _ in range(min(100, max(1, batch))):
         if not fixed_clock:
@@ -100,6 +142,11 @@ def tick(*, at=None, transport=None, batch=20):
         job = claim(at, owner)
         if not job:
             break
+        if policy.v2() and job["kind"]=="normal" and job["stage"]==0:
+            from . import content
+            content.prepare(job["cycle_id"])
+            if not fixed_clock:
+                at=service.now()
         dispatch, reason = reserve(job, at)
         results.append(reason)
         if dispatch is None:
@@ -132,4 +179,6 @@ def tick(*, at=None, transport=None, batch=20):
                 transport.send({"id": row["device_id"], "user_id": row["user_id"], "fcm": row["fcm"]}, {"id": row["id"], "device_id": row["device_id"], "generation": row["generation"], "type": "cancel", "iat": at, "exp": at+30})
             except Exception:
                 pass  # No silent urgent retry loop. Device lease expires within 5 s.
+    if policy.v2():
+        public.flush_events()
     return {"mode": mode, "processed": len(results), "reasons": results}

@@ -47,7 +47,7 @@
 <body>
   <a class="skip-link" href="#composer-input" data-i18n="skipToMessage">Skip to message box</a>
 
-  <div class="app ennoic-app" id="app" data-user-id="{{ user.id }}" data-user-email="{{ user.email }}" data-user-nickname="{{ user.nickname }}" data-sidebar="open" data-task-panel="open" data-mobile-view="chat">
+  <div class="app ennoic-app" id="app" data-reminder-events="{{ 'true' if reminders_public and reminders_visible else 'false' }}" data-user-id="{{ user.id }}" data-user-email="{{ user.email }}" data-user-nickname="{{ user.nickname }}" data-sidebar="open" data-task-panel="open" data-mobile-view="chat">
     <div id="sidebar-hover-zone" aria-hidden="true"></div>
     <nav class="rail" aria-label="Primary navigation">
       <button class="nav" id="toggle-sidebar" type="button" aria-label="Collapse sidebar" title="Collapse sidebar" aria-controls="sidebar" aria-expanded="true" data-i18n-aria-label="collapseSidebar" data-i18n-title="collapseSidebar">
@@ -210,6 +210,7 @@
       <input id="task-project-input" name="project" maxlength="200" autocomplete="off">
       <label for="task-deadline-input"><span data-i18n="deadline">Deadline</span> <span data-i18n="optional">(optional)</span></label>
       <input id="task-deadline-input" name="due_date" type="date">
+      {% if reminders_public and reminders_visible %}<label for="task-due-time-input">Deadline time (optional, your local time)</label><input id="task-due-time-input" name="due_time" type="time">{% endif %}
       <label for="task-priority-input" data-i18n="priority">Priority</label>
       <select id="task-priority-input" name="priority">
         <option value="low" data-i18n="low">Low</option>

@@ -6,3 +6,7 @@
 [data-settings-panel="reminders"] .reminder-interval input[type="time"]{width:130px}
 [data-settings-panel="reminders"] #reminder-devices p,[data-settings-panel="reminders"] #reminder-tasks p,[data-settings-panel="reminders"] #reminder-cycles p{overflow-wrap:anywhere;line-height:1.8}
 [data-settings-panel="reminders"] p .settings-button{margin:4px}
+
+[data-settings-panel="reminders"] [hidden]{display:none!important}
+[data-settings-panel="reminders"] #reminder-intensity{font:inherit;color:inherit;background:#1b1329;border:1px solid #54436e;border-radius:10px;padding:12px;min-height:44px;width:100%}
+[data-settings-panel="reminders"] .panel-heading{display:block}

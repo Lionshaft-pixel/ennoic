@@ -16,3 +16,25 @@ services:
         value: "true"
       - key: ENNOIC_TRUST_PROXY
         value: "true"
+      - key: ENNOIC_REMINDERS_ENABLED
+        value: "false"
+      - key: ENNOIC_REMINDER_V2
+        value: "false"
+      - key: ENNOIC_REMINDER_PUBLIC_RELEASE
+        value: "false"
+      - key: ENNOIC_REMINDER_CALLS_ENABLED
+        value: "false"
+      - key: ENNOIC_REMINDER_SEND_APPROVED
+        value: "false"
+      - key: ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT
+        value: "false"
+      - key: ENNOIC_REMINDER_AI_APPROVED
+        value: "false"
+      - key: ENNOIC_REMINDER_TTS_APPROVED
+        value: "false"
+      - key: ENNOIC_REMINDER_ACCOUNT_IDS
+        value: ""
+      - key: ENNOIC_REMINDER_ORIGIN
+        value: https://ennoic.onrender.com
+      - key: ENNOIC_REMINDER_FIREBASE_PROJECT
+        value: ennoic-production

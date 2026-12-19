@@ -735,6 +735,7 @@ def settings_page():
     return render_template(
         "settings.html",
         reminders_visible=reminder_routes.visible(),
+        reminders_public=reminder_routes.policy.v2(),
         user=current_user,
         account=account,
         is_admin=_is_configured_admin(
@@ -2002,6 +2003,7 @@ def chat():
             "text": result["reply"],
             "truncated": result.get("truncated") is True,
             "task_confirmations": result.get("task_confirmations", []),
+            **({"reminder_proposal":result["reminder_proposal"]} if result.get("reminder_proposal") else {}),
         }
         if result.get("resolved_proposal_id"):
             for saved_message in conversation["messages"]:
@@ -2076,6 +2078,11 @@ def chat():
             provider_code=getattr(error, "code", "unknown"),
         )
         return jsonify({"error": "Ennoic couldn't process that message.", "reference": request_ref}), 503 if isinstance(error, ProviderError) else 500
+
+
+@app.context_processor
+def reminder_release_context():
+    return {"reminders_public":reminder_routes.policy.v2(),"reminders_visible":reminder_routes.visible()}
 
 
 if __name__ == "__main__":

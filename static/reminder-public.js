@@ -1,0 +1,23 @@
+"use strict";
+(() => {
+ const $=id=>document.getElementById(id);if(!$("reminder-preferences"))return;
+ let snapshot,loading=false;
+ const message=text=>{$("reminder-feedback").textContent=text;};
+ const time=n=>`${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`;
+ const minute=s=>{const[h,m]=s.split(":").map(Number);return h*60+m;};
+ const node=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
+ async function api(path,body){const r=await fetch("/api/reminders"+path,{method:body===undefined?"GET":"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-CSRFToken":document.querySelector('meta[name="csrf-token"]').content},...(body===undefined?{}:{body:JSON.stringify(body)})});const v=await r.json();if(!r.ok)throw Error(v.error||"Could not save. Please try again.");return v;}
+ function block(item={days:[0,1,2,3,4,5,6],start:1320,end:480}){
+  const row=node("fieldset");row.className="reminder-interval";row.append(node("legend","Quiet / busy hours"));
+  ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach((name,index)=>{const label=node("label",name),input=node("input");input.type="checkbox";input.value=index;input.checked=item.days.includes(index);label.prepend(input);row.append(label);});
+  ["start","end"].forEach(part=>{const label=node("label",part==="start"?"From":"Until"),input=node("input");input.type="time";input.required=true;input.dataset.part=part;input.value=time(item[part]);label.append(input);row.append(label);});
+  const remove=node("button","Remove");remove.type="button";remove.className="settings-button quiet-button";remove.onclick=()=>row.remove();row.append(remove);$("reminder-blocks").append(row);
+ }
+ async function refresh(){snapshot=await api("/settings");const p=snapshot.preferences;$("reminder-enabled").checked=!!p.enabled;$("reminder-calls").checked=!!p.calls_enabled&&p.consent_version===snapshot.consent;$("reminder-consent").checked=$("reminder-calls").checked;$("reminder-intensity").value=p.intensity;$("reminder-blocks").replaceChildren();p.blocked.forEach(block);$("reminder-consent-row").hidden=!p.calls_enabled;$("reminder-zone-label").textContent="Local time: "+p.zone;$("reminder-devices").replaceChildren();const active=snapshot.devices.filter(d=>d.connected);$("reminder-connect").hidden=active.length>0;$("reminder-device-status").textContent=active.length?"Android reminders connected.":"Connect the Ennoic Android app to receive reminders on your phone.";for(const d of active){const b=node("button","Disconnect device");b.type="button";b.className="settings-button quiet-button";b.onclick=async()=>{try{await api(`/devices/${encodeURIComponent(d.id)}/revoke`,{});await refresh();message("Device disconnected. Calls are off.");}catch(e){message(e.message);}};$("reminder-devices").append(b);}}
+ $("reminder-calls").onchange=()=>{$("reminder-consent-row").hidden=!$("reminder-calls").checked;if(!$("reminder-calls").checked)$("reminder-consent").checked=false;};
+ $("reminder-enabled").onchange=()=>{if(!$("reminder-enabled").checked){$("reminder-calls").checked=false;$("reminder-consent").checked=false;$("reminder-consent-row").hidden=true;}};
+ $("reminder-add-block").onclick=()=>block();
+ $("reminder-preferences").onsubmit=async e=>{e.preventDefault();if(loading)return;loading=true;const submit=e.submitter;submit.disabled=true;try{const calls=$("reminder-calls").checked;if(calls&&(!$("reminder-enabled").checked||!$("reminder-consent").checked))throw Error("Enable task notifications and confirm call consent first.");const blocked=[...$("reminder-blocks").children].map(row=>({days:[...row.querySelectorAll('input[type="checkbox"]:checked')].map(e=>Number(e.value)),start:minute(row.querySelector('[data-part="start"]').value),end:minute(row.querySelector('[data-part="end"]').value)}));await api("/settings",{enabled:$("reminder-enabled").checked,calls_enabled:calls,consent:calls?snapshot.consent:null,blocked,intensity:$("reminder-intensity").value,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});await refresh();message("Preferences saved.");}catch(e){message(e.message);}finally{loading=false;submit.disabled=false;}};
+ $("reminder-stop-calls").onclick=async()=>{try{await api("/calls/off",{});await refresh();message("Calls are off. Task notifications stay as configured.");}catch(e){message(e.message);}};
+ refresh().then(async()=>{const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;if(zone&&zone!==snapshot.preferences.zone){await api("/timezone",{zone});await refresh();message("Reminders now use your device's local time.");}}).catch(e=>message(e.message));
+})();

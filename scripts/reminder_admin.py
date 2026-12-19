@@ -14,7 +14,7 @@ def main():
     target.add_argument('--local-db', type=Path, help='Explicit disposable SQLite file; does not read .env')
     target.add_argument('--release-database', action='store_true', help='Use manually exported DATABASE_URL; requires release acknowledgement')
     parser.add_argument('--acknowledge-release-operation', action='store_true')
-    parser.add_argument('command', choices=['migrate','status','off','shadow','normal_only','owner_pilot','limited','tick','evaluate'])
+    parser.add_argument('command', choices=['migrate','migrate-public','status','off','shadow','normal_only','owner_pilot','limited','tick','evaluate'])
     args=parser.parse_args()
     if args.local_db:
         selected=args.local_db.resolve()
@@ -25,11 +25,13 @@ def main():
         parser.error('Release operations require explicit acknowledgement and an externally configured PostgreSQL database.')
     from reminders import migrations, service, worker
     import database
-    if args.command=='migrate':
+    if args.command in {'migrate','migrate-public'}:
         if args.local_db:
             import account_store
             account_store.initialize()
-        print(json.dumps({'migrated':migrations.apply(),'delivery':'unchanged; disabled unless separately approved'}))
+        first=migrations.apply()
+        second=migrations.apply('003_reminder_public') if args.command=='migrate-public' else False
+        print(json.dumps({'migrated':first or second,'public_migration':second,'delivery':'unchanged; disabled unless separately approved'}))
     elif args.command in {'off','shadow','normal_only','owner_pilot','limited'}:
         service.set_mode(args.command)
         print(json.dumps({'mode':args.command,'note':'No invitation sent. Deployment and account gates remain independent.'}))
