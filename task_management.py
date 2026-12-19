@@ -104,6 +104,11 @@ def resolve_task_confirmation(proposal_id, choice, candidate_id=None, *, user_id
     if result is None:
         return None
     if result.get("created"):
+        from reminders import policy as reminder_policy
+        if reminder_policy.v2() and reminder_policy.allowed(user_id) and result.get("conversation_id"):
+            from reminders import service as reminder_service
+            with reminder_service.transaction(user_id) as db:
+                db.execute("INSERT INTO reminder_task_origins(task_id,user_id,conversation_id) VALUES(?,?,?) ON CONFLICT(task_id) DO NOTHING",(result["created"]["id"],user_id,result["conversation_id"]))
         notify_discord("task_created", count=1)
     response = _format_confirmation_result(result)
     response["resolved_proposal_id"] = proposal_id
@@ -151,6 +156,7 @@ def _classify(message, history, user_id):
             "title": task["title"],
             "project": task["project"],
             "due_date": task["due_date"],
+            **({"due_time":task.get("due_time")} if __import__("reminders.policy",fromlist=["v2"]).v2() else {}),
             "status": task["status"],
         }
         for task in tasks
@@ -159,9 +165,13 @@ def _classify(message, history, user_id):
         f"Today's date: {calendar_today().isoformat()}\n"
         f"Existing tasks (JSON): {json.dumps(task_context, ensure_ascii=False)}"
     )
+    from reminders import policy as reminder_policy
+    extra=""
+    if reminder_policy.v2():
+        extra=" For explicitly stated deadline times, tasks and updates may also contain due_time in HH:MM (24-hour, user's local time). Never invent a time. Use null for no time."
     response = ask_cloud_model(
         message,
-        system_prompt=TASK_SYSTEM_PROMPT,
+        system_prompt=TASK_SYSTEM_PROMPT+extra,
         additional_system_context=prompt,
         conversation_history=history,
         max_completion_tokens=2048,
@@ -228,6 +238,12 @@ def maybe_handle_task_message(message, history, conversation_id=None, user_id=No
             user_id=user_id,
         )
         reply_parts = []
+        from reminders import policy as reminder_policy
+        if reminder_policy.v2() and reminder_policy.allowed(user_id):
+            from reminders import service as reminder_service
+            with reminder_service.transaction(user_id) as db:
+                for created_task in staged["created"]:
+                    db.execute("INSERT INTO reminder_task_origins(task_id,user_id,conversation_id) VALUES(?,?,?) ON CONFLICT(task_id) DO NOTHING",(created_task["id"],user_id,conversation_id))
         if staged["created"]:
             reply_parts.append(
                 f"Created {len(staged['created'])} task{'s' if len(staged['created']) != 1 else ''}:\n"

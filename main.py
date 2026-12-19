@@ -150,6 +150,10 @@ def is_direct_chat(message, memories):
 
 def process_message_with_metadata(message, history=None, conversation_id=None, *, user_id=None, max_memories=None):
     mark_trace("message.pipeline.start")
+    from reminders import preferences_chat
+    recommendation=preferences_chat.maybe_propose(message,user_id,conversation_id)
+    if recommendation is not None:
+        return recommendation
     conversation_history = normalize_conversation_history(history, message)
     step_started_at = perf_clock.perf_counter()
     explicit_memory = bool(re.match(r"^\s*(?:remember\b|(?:save|store|memorize|note down|keep in mind)\b)", message, re.I))
@@ -243,7 +247,7 @@ def process_message_with_metadata(message, history=None, conversation_id=None, *
         completion = ask_cloud_model(
             message,
             system_prompt=ASSISTANT_SYSTEM_PROMPT,
-            additional_system_context=current_memory_context(conversation_history, memories, message),
+            additional_system_context=current_memory_context(conversation_history, memories, message)+"\n"+preferences_chat.context(user_id),
             conversation_history=conversation_history,
             max_completion_tokens=ASSISTANT_OUTPUT_TOKEN_LIMIT,
             include_metadata=True,

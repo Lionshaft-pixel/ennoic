@@ -102,7 +102,7 @@ def _validate_date(value):
 def _validate_fields(data, *, creating):
     if not isinstance(data, dict):
         raise ValueError("Task details must be an object.")
-    unknown_fields = set(data) - TASK_FIELDS
+    unknown_fields = set(data) - (TASK_FIELDS | ({"due_time"} if reminder_policy.v2() else set()))
     if unknown_fields:
         raise ValueError("Task contains unsupported fields.")
 
@@ -123,6 +123,14 @@ def _validate_fields(data, *, creating):
 
     if "due_date" in values:
         values["due_date"] = _validate_date(values["due_date"])
+        if reminder_policy.v2() and values["due_date"] is None:values["due_time"]=None
+    if "due_time" in values:
+        value=values["due_time"]
+        if value in (None,""):values["due_time"]=None
+        elif not isinstance(value,str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d",value):
+            raise ValueError("Deadline time must use HH:MM format.")
+        if creating and value and not values.get("due_date"):
+            raise ValueError("Choose a deadline date before its time.")
     if "priority" in values:
         if creating and values["priority"] is None:
             values["priority"] = "medium"
@@ -151,7 +159,7 @@ def normalize_task_updates(changes):
         if "due_date" in normalized and normalized["due_date"] != deadline:
             raise ValueError("Provide only one deadline value.")
         normalized.setdefault("due_date", deadline)
-    if set(normalized) - EDITABLE_TASK_FIELDS:
+    if set(normalized) - (EDITABLE_TASK_FIELDS | ({"due_time"} if reminder_policy.v2() else set())):
         raise ValueError("Only title, description, project, deadline, and priority can be edited.")
     return _validate_fields(normalized, creating=False)
 
@@ -247,6 +255,8 @@ def create_tasks(tasks, parent_task_id=None, *, user_id=None):
                         user_id,
                     ),
                 )
+                if reminder_policy.v2() and values.get("due_time"):
+                    connection.execute("UPDATE tasks SET due_time=? WHERE id=? AND user_id=?",(values["due_time"],task_id,user_id))
                 created.append(
                     _task_from_row(connection.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone())
                 )
@@ -329,6 +339,8 @@ def stage_task_batch(tasks, conversation_id, *, user_id=None):
                         user_id,
                     ),
                 )
+                if reminder_policy.v2() and values.get("due_time"):
+                    connection.execute("UPDATE tasks SET due_time=? WHERE id=? AND user_id=?",(values["due_time"],task_id,user_id))
                 created.append(_task_from_row(connection.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()))
                 continue
 

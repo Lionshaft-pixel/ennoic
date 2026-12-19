@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/static/mobile-responsive.css">
   <script src="/static/i18n.js?v=personalized-dashboard-1" defer></script>
   <script src="/static/settings.js?v=personalized-dashboard-1" defer></script>
-  {% if reminders_visible %}<link rel="stylesheet" href="/static/reminder-settings.css?v=reminders-1"><script src="/static/reminder-settings.js?v=reminders-1" defer></script>{% endif %}
+  {% if reminders_visible %}<link rel="stylesheet" href="/static/reminder-settings.css?v=reminders-1"><script src="/static/{{ 'reminder-public.js' if reminders_public else 'reminder-settings.js' }}?v=reminders-2" defer></script>{% endif %}
 </head>
 <body>
   <a class="settings-skip" href="#settings-content" data-i18n="skipToSettings">Skip to settings</a>
@@ -147,7 +147,7 @@
           </form>
         </section>
 
-        {% if reminders_visible %}{% include "_reminder_settings.html" %}{% endif %}
+        {% if reminders_visible %}{% if reminders_public %}{% include "_reminder_public.html" %}{% else %}{% include "_reminder_settings.html" %}{% endif %}{% endif %}
         <footer class="settings-footer">
           <a class="footer-back" href="/" data-i18n="backToApp">Back to app</a>
         </footer>

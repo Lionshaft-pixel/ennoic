@@ -131,7 +131,7 @@ def ask_cloud_model(
                 "Content-Type": "application/json"
             },
             json=payload,
-            timeout=12 if purpose == "conversation_title" else 90,
+            timeout=12 if purpose in {"conversation_title","reminder_advice","reminder_preferences"} else 90,
         )
         status_code = response.status_code
         if response.status_code >= 400:

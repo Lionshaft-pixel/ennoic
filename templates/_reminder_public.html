@@ -1,0 +1,21 @@
+<section class="settings-panel" data-settings-panel="reminders" aria-labelledby="reminder-settings-title" hidden>
+  <div class="panel-heading"><h2 id="reminder-settings-title">Reminders</h2><p>A little help keeping your deadlines in view.</p></div>
+  <form id="reminder-preferences" class="settings-form">
+    <label class="reminder-switch"><input id="reminder-enabled" type="checkbox">Task notifications</label>
+    <p>Gentle reminders for open tasks with deadlines. Mark a reminder as seen or snooze it whenever you need more time.</p>
+    <label class="reminder-switch"><input id="reminder-calls" type="checkbox">Reminder calls</label>
+    <p>Optional short voice reminders after an overdue task has had two notifications. Calls may not arrive when your device is offline or Android restricts delivery.</p>
+    <label id="reminder-consent-row" class="reminder-switch" hidden><input id="reminder-consent" type="checkbox">I agree to receive incoming Ennoic reminder calls. I can turn them off at any time.</label>
+    <label for="reminder-intensity">Reminder style</label><select id="reminder-intensity"><option value="gentle">Gentle</option><option value="balanced">Balanced</option><option value="persistent">Persistent</option></select>
+    <h3>Quiet and busy hours</h3><p>Ennoic waits until you are available. Unavailable hours do not count toward escalation.</p>
+    <div id="reminder-blocks"></div><button id="reminder-add-block" type="button" class="settings-button quiet-button">Add hours</button>
+    <p id="reminder-zone-label"></p>
+    <button type="submit" class="settings-button primary-button">Save preferences</button>
+  </form>
+  <h3>This device</h3><p id="reminder-device-status"></p>
+  <a id="reminder-connect" class="settings-button quiet-button" href="intent://reminders/connect#Intent;scheme=ennoic;package=com.ennoic.app;end">Connect Android reminders</a>
+  <p>You will stay signed in with your Ennoic account. Android will ask for notification permission. Calls are optional.</p>
+  <div id="reminder-devices"></div>
+  <button id="reminder-stop-calls" type="button" class="settings-button danger-button">Turn calls off now</button>
+  <p id="reminder-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+</section>

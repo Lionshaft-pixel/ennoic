@@ -12,7 +12,21 @@ def enabled():
     return os.environ.get("ENNOIC_REMINDERS_ENABLED") == "true"
 
 
+def consent():
+    return "ennoic-reminder-calls-v2" if v2() else CONSENT
+
+
+def public_release():
+    return os.environ.get("ENNOIC_REMINDER_PUBLIC_RELEASE") == "true"
+
+
+def v2():
+    return os.environ.get("ENNOIC_REMINDER_V2") == "true"
+
+
 def allowed(user_id):
+    if enabled() and v2() and public_release():
+        return bool(user_id)
     return enabled() and user_id in {
         v.strip() for v in os.environ.get("ENNOIC_REMINDER_ACCOUNT_IDS", "").split(",") if v.strip()
     }
@@ -86,8 +100,12 @@ def next_allowed(preferences, earliest):
     raise ValueError("No allowed reminder time in the next week. Adjust quiet/busy hours.")
 
 
-def schedule(due_date, minute, zone_name, snooze=0):
+def schedule(due_date, minute, zone_name, snooze=0, due_time=None):
     day, tz = date.fromisoformat(due_date), zone(zone_name)
+    if due_time:
+        hour,minute_due=map(int,due_time.split(":"))
+        due=local_timestamp(day,hour*60+minute_due,tz)
+        return max(due-1800,snooze),due
     return (max(local_timestamp(day, minute, tz), snooze),
             local_timestamp(day + timedelta(days=1), 0, tz))
 
@@ -99,3 +117,33 @@ def limits():
         "cooldown": integer(int(os.environ.get("ENNOIC_REMINDER_CALL_COOLDOWN", "1800")), 60, 86400, "Cooldown"),
         "task": integer(int(os.environ.get("ENNOIC_REMINDER_CALLS_PER_TASK", "1")), 1, 3, "Task cap"),
     }
+
+
+def available_after(preferences, start, seconds):
+    """Count only permitted wall-clock seconds, including DST/overnight changes.
+
+    Bound the horizon to 31 days. Fully blocked schedules fail closed. Count in
+    real seconds to avoid counting a repeated DST hour twice or inventing a gap.
+    """
+    integer(seconds, 0, 7*86400, "Available waiting seconds")
+    cursor, remaining, horizon = start, seconds, start + 31*86400
+    while cursor <= horizon:
+        if remaining == 0:
+            return next_allowed(preferences, cursor)
+        if preferences["busy_until"] > cursor:
+            cursor = preferences["busy_until"]
+            continue
+        step = min(remaining, 60 - cursor % 60)
+        if not blocked(preferences, cursor):
+            remaining -= step
+        cursor += step
+    raise ValueError("No available reminder interval within 31 days.")
+
+
+def public_timing(intensity):
+    return {"gentle": (2400, 1800), "balanced": (1800, 900),
+            "persistent": (1200, 600)}[intensity]
+
+
+def episode_limit():
+    return integer(int(os.environ.get("ENNOIC_REMINDER_EPISODE_CALLS", "2")), 1, 2, "Episode call cap")
