@@ -10,6 +10,9 @@ class PilotProviderTests(unittest.TestCase):
     def setUp(self):
         self.env = patch.dict(os.environ, {
             'ENNOIC_REMINDER_FIREBASE_PROJECT':'ennoic-test',
+            'ENNOIC_REMINDER_OWNER_PILOT_FIREBASE_PROJECT':'ennoic-test',
+            'ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS':'owner-pilot-sender.json',
+            'ENNOIC_REMINDER_FCM_CREDENTIALS':'normal-sender.json',
             'ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT':'true',
             'ENNOIC_REMINDERS_ENABLED':'true',
             'ENNOIC_REMINDER_ACCOUNT_IDS':'owner-id',
@@ -51,20 +54,69 @@ class PilotProviderTests(unittest.TestCase):
 
     def test_dedicated_sender_uses_signed_device_target_without_task_content(self):
         credential=Mock(project_id='ennoic-test',service_account_email='ennoic-owner-pilot@ennoic-test.iam.gserviceaccount.com')
-        with patch.dict(os.environ,{'ENNOIC_REMINDER_SEND_APPROVED':'true','ENNOIC_REMINDER_FCM_CREDENTIALS':'fixture-not-opened'}), \
-                patch('google.oauth2.service_account.Credentials.from_service_account_file',return_value=credential), \
+        with patch.dict(os.environ,{'ENNOIC_REMINDER_SEND_APPROVED':'true','ENNOIC_REMINDER_FCM_CREDENTIALS':'normal-sender.json','ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS':'owner-pilot-sender.json'}), \
+                patch('google.oauth2.service_account.Credentials.from_service_account_file',return_value=credential) as load, \
                 patch('google.auth.transport.requests.AuthorizedSession') as network, \
                 patch('reminders.transport.sign',return_value={'body':'signed-fixture','signature':'fixture'}), \
                 patch('reminders.transport.decrypt',return_value='fixture-token'):
             network.return_value.__enter__.return_value.post.return_value.status_code=200
             transport.FcmTransport().send({'user_id':'owner-id','fcm':'fixture'},{'exp':2**40,'iat':2**40-30,'type':'invite'})
+            self.assertEqual(network.return_value.__enter__.return_value.post.call_args.args[0], 'https://fcm.googleapis.com/v1/projects/ennoic-test/messages:send')
+            self.assertEqual(load.call_args.args[0], 'owner-pilot-sender.json')
             request=network.return_value.__enter__.return_value.post.call_args
             self.assertEqual(request.kwargs['json']['message']['token'],'fixture-token')
             self.assertEqual(request.kwargs['json']['message']['android']['ttl'],'30s')
             self.assertNotIn('notification',request.kwargs['json']['message'])
 
+    def test_owner_pilot_missing_or_wrong_credentials_fail_before_network(self):
+        base={'ENNOIC_REMINDER_SEND_APPROVED':'true'}
+        for updates, credential, error in (
+                ({'ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS':''},None,RuntimeError),
+                ({'ENNOIC_REMINDER_OWNER_PILOT_FIREBASE_PROJECT':'wrong-project'},None,RuntimeError),
+                ({},Mock(project_id='different-project',service_account_email='ennoic-owner-pilot@ennoic-test.iam.gserviceaccount.com'),RuntimeError),
+                ({},Mock(project_id='ennoic-test',service_account_email='staging@ennoic-test.iam.gserviceaccount.com'),PermissionError)):
+            with self.subTest(updates=updates,credential=credential), patch.dict(os.environ,base|updates), \
+                    patch('google.oauth2.service_account.Credentials.from_service_account_file',return_value=credential) as load, \
+                    patch('google.auth.transport.requests.AuthorizedSession') as network:
+                with self.assertRaises(error):transport.FcmTransport().send({'user_id':'owner-id','fcm':'fixture'},{'exp':2**40,'iat':2**40-30,'type':'invite'})
+                network.assert_not_called()
+                if updates.get('ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS') == '': load.assert_not_called()
+
+    def test_owner_pilot_invalid_file_fails_closed(self):
+        with patch.dict(os.environ,{'ENNOIC_REMINDER_SEND_APPROVED':'true'}), \
+                patch('google.oauth2.service_account.Credentials.from_service_account_file',side_effect=ValueError('invalid fixture JSON')), \
+                patch('google.auth.transport.requests.AuthorizedSession') as network:
+            with self.assertRaisesRegex(ValueError,'invalid fixture JSON'):
+                transport.FcmTransport().send({'user_id':'owner-id','fcm':'fixture'},{'exp':2**40,'iat':2**40-30,'type':'invite'})
+            network.assert_not_called()
+
+    def test_owner_pilot_does_not_fall_back_when_private_gate_is_off(self):
+        with patch.dict(os.environ,{'ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT':'false',
+                'ENNOIC_REMINDER_FIREBASE_PROJECT':'ennoic-prod','ENNOIC_REMINDER_FCM_CREDENTIALS':'normal-sender.json'}), \
+                patch('google.oauth2.service_account.Credentials.from_service_account_file') as load, \
+                patch('google.auth.transport.requests.AuthorizedSession') as network:
+            with self.assertRaises(PermissionError):
+                transport.FcmTransport().send({'user_id':'owner-id','fcm':'fixture'},{'exp':2**40,'iat':2**40-30,'type':'invite'})
+            load.assert_not_called();network.assert_not_called()
+
+    def test_normal_mode_uses_existing_project_and_credential_settings(self):
+        credential=Mock(project_id='ennoic-prod',service_account_email='normal@ennoic-prod.iam.gserviceaccount.com')
+        with patch('reminders.service.mode',return_value='normal_only'), \
+                patch.dict(os.environ,{'ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT':'false',
+                'ENNOIC_REMINDER_FIREBASE_PROJECT':'ennoic-prod','ENNOIC_REMINDER_FCM_CREDENTIALS':'normal-sender.json',
+                'ENNOIC_REMINDER_SEND_APPROVED':'true'}), \
+                patch('google.oauth2.service_account.Credentials.from_service_account_file',return_value=credential) as load, \
+                patch('google.auth.transport.requests.AuthorizedSession') as network, \
+                patch('reminders.transport.sign',return_value={'body':'signed','signature':'fixture'}), \
+                patch('reminders.transport.decrypt',return_value='fixture-token'):
+            network.return_value.__enter__.return_value.post.return_value.status_code=200
+            transport.FcmTransport().send({'user_id':'normal-user','fcm':'fixture'},{'exp':2**40,'iat':2**40-30,'type':'reminder'})
+            self.assertEqual(load.call_args.args[0],'normal-sender.json')
+            self.assertEqual(network.return_value.__enter__.return_value.post.call_args.args[0], 'https://fcm.googleapis.com/v1/projects/ennoic-prod/messages:send')
+
     def test_invalid_project_never_opens_credential(self):
-        with patch.dict(os.environ,{'ENNOIC_REMINDER_FIREBASE_PROJECT':'../bad'}):
+        with patch('reminders.service.mode',return_value='normal_only'), \
+                patch.dict(os.environ,{'ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT':'false','ENNOIC_REMINDER_FIREBASE_PROJECT':'../bad'}):
             with self.assertRaises(RuntimeError):transport.firebase_project({'user_id':'owner-id'})
 
 

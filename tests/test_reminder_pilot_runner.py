@@ -18,7 +18,9 @@ class PilotRunnerTests(unittest.TestCase):
         self.values={'DATABASE_URL':'postgresql://fixture:fixture@ep-fixture.neon.tech/fixture?sslmode=require',
             'ENNOIC_REMINDER_ORIGIN':'https://ennoic.onrender.com','ENNOIC_REMINDER_ACCOUNT_IDS':'owner-id',
             'ENNOIC_REMINDER_SIGNING_KEY':str(self.root/'sign.pem'),
-            'ENNOIC_REMINDER_FCM_CREDENTIALS':str(self.root/'sender.json')}
+            'ENNOIC_REMINDER_FCM_CREDENTIALS':str(self.root/'normal-sender.json'),
+            'ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS':str(self.root/'owner-pilot-sender.json'),
+            'ENNOIC_REMINDER_OWNER_PILOT_FIREBASE_PROJECT':'ennoic-test'}
         self.path=self.root/'pilot.json'
 
     def load(self):
@@ -36,6 +38,12 @@ class PilotRunnerTests(unittest.TestCase):
                 ('DATABASE_URL','postgresql://fixture:fixture@ep-fixture.neon.tech/fixture?sslmode=disable'),
                 ('ENNOIC_REMINDER_ORIGIN','https://lionshaft.pythonanywhere.com'),
                 ('ENNOIC_REMINDER_ACCOUNT_IDS','owner-id,other-id'),('ENNOIC_TASK_DB','staging.sqlite3')):
+            with self.subTest(name=name),patch.dict(self.values,{name:value}):
+                with self.assertRaises(ValueError):self.load()
+
+    def test_owner_pilot_sender_project_and_file_are_required(self):
+        for name,value in (('ENNOIC_REMINDER_OWNER_PILOT_FIREBASE_PROJECT','wrong-project'),
+                ('ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS','')):
             with self.subTest(name=name),patch.dict(self.values,{name:value}):
                 with self.assertRaises(ValueError):self.load()
 

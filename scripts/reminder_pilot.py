@@ -18,6 +18,7 @@ ALLOWED = {'DATABASE_URL', 'ENNOIC_REMINDERS_ENABLED', 'ENNOIC_REMINDER_CALLS_EN
     'ENNOIC_REMINDER_SEND_APPROVED', 'ENNOIC_REMINDER_ACCOUNT_IDS', 'ENNOIC_REMINDER_ORIGIN',
     'ENNOIC_REMINDER_FIREBASE_PROJECT', 'ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT',
     'ENNOIC_REMINDER_FCM_CREDENTIALS', 'ENNOIC_REMINDER_SIGNING_KEY',
+    'ENNOIC_REMINDER_OWNER_PILOT_FIREBASE_PROJECT', 'ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS',
     'ENNOIC_REMINDER_ENCRYPTION_KEY', 'ENNOIC_REMINDER_CALLS_PER_DAY',
     'ENNOIC_REMINDER_CALL_COOLDOWN', 'ENNOIC_REMINDER_CALLS_PER_TASK'}
 
@@ -38,7 +39,11 @@ def load(path):
         raise ValueError('An explicit single owner and Neon PostgreSQL database are required.')
     if parse_qs(url.query).get('sslmode', [''])[0] not in {'require', 'verify-ca', 'verify-full'}:
         raise ValueError('PostgreSQL TLS is required.')
-    for name in ('ENNOIC_REMINDER_SIGNING_KEY', 'ENNOIC_REMINDER_FCM_CREDENTIALS'):
+    if not values.get('ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS'):
+        raise ValueError('An owner-pilot sender credential file is required.')
+    if values.get('ENNOIC_REMINDER_OWNER_PILOT_FIREBASE_PROJECT') != 'ennoic-test':
+        raise ValueError('Owner-pilot Firebase project must be ennoic-test.')
+    for name in ('ENNOIC_REMINDER_SIGNING_KEY', 'ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS'):
         file = Path(values[name])
         if not file.is_absolute() or any(file.resolve().is_relative_to(p) for p in REPOSITORIES):
             raise ValueError('Credential files must be absolute external paths.')
@@ -57,7 +62,7 @@ def inspect(values):
         'feature_enabled':values.get('ENNOIC_REMINDERS_ENABLED') == 'true',
         'calls_enabled':values.get('ENNOIC_REMINDER_CALLS_ENABLED') == 'true',
         'delivery_approved':values.get('ENNOIC_REMINDER_SEND_APPROVED') == 'true',
-        'dedicated_sender_file_present':Path(values['ENNOIC_REMINDER_FCM_CREDENTIALS']).is_file(),
+        'dedicated_sender_file_present':Path(values['ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS']).is_file(),
         'operation':'read-only; no delivery attempted'}
 
 
