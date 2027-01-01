@@ -27,7 +27,7 @@ def flush_events(limit=50):
     # Publish with the same user-row lock used by append_conversation_turn.
     # Crash between append and published flag cannot duplicate a chat entry.
     with database.connection() as db:
-        pending=[dict(r) for r in db.execute("SELECT * FROM reminder_events WHERE published=0 ORDER BY created_at,id LIMIT ?", (limit,)).fetchall()]
+        pending=[dict(r) for r in db.execute("SELECT * FROM reminder_events WHERE published=0 AND kind NOT IN ('owner_pilot_test_call','owner_pilot_test_sent','owner_pilot_test_uncertain') ORDER BY created_at,id LIMIT ?", (limit,)).fetchall()]
     for item in pending:
         with service.transaction(item["user_id"]) as db:
             row=db.execute("SELECT * FROM reminder_events WHERE id=? AND published=0", (item["id"],)).fetchone()

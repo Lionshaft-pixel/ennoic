@@ -18,6 +18,7 @@ import app
 import account_store
 import database
 import task_store
+from scripts import reminder_pilot
 from reminders import migrations, policy, service, worker, transport
 
 BASE = int(datetime(2026, 12, 16, 23, 59, tzinfo=timezone.utc).timestamp())
@@ -526,6 +527,89 @@ class ReminderTests(unittest.TestCase):
         self.assertIn('action=invalid outcome=error duration_ms=',log)
         for secret in (self.native_token,invite,self.device_id,self.user['id'],'private-action-marker'):
             self.assertNotIn(secret,log)
+
+    def owner_test_call(self, *, delivery=None, owner=None, sender_validator=None, overrides=None):
+        migrations.apply('003_reminder_public')
+        gates = {'ENNOIC_REMINDERS_ENABLED':'true', 'ENNOIC_REMINDER_CALLS_ENABLED':'true',
+            'ENNOIC_REMINDER_SEND_APPROVED':'true', 'ENNOIC_REMINDER_PRIVATE_FIREBASE_PILOT':'true',
+            'ENNOIC_REMINDER_ACCOUNT_IDS':self.user['id'], 'ENNOIC_REMINDER_ORIGIN':'https://ennoic.onrender.com',
+            'ENNOIC_REMINDER_OWNER_PILOT_FIREBASE_PROJECT':'ennoic-test',
+            'ENNOIC_REMINDER_OWNER_PILOT_FCM_CREDENTIALS':'fixture-sender.json', 'ENNOIC_REMINDER_V2':'false'}
+        gates.update(overrides or {})
+        with patch.dict(os.environ, gates):
+            return reminder_pilot.execute_test_call(owner or self.user['id'], at=self.at,
+                delivery=delivery, sender_validator=sender_validator or (lambda _device:'ennoic-test'))
+
+    def test_owner_test_call_rejects_wrong_account_without_sending(self):
+        with self.assertRaisesRegex(reminder_pilot.TestCallRejected,'owner_scope_mismatch'):
+            self.owner_test_call(owner=self.other['id'],delivery=self.sender)
+        self.assertEqual(self.sender.messages,[])
+
+    def test_owner_test_call_rejects_multiple_call_devices(self):
+        with service.transaction(self.user['id']) as db:
+            db.execute('INSERT INTO reminder_devices(id,user_id,token_hash,fcm,auth_version,generation,capabilities,created_at,last_seen) VALUES(?,?,?,?,?,?,?,?,?)',
+                (service.uid(),self.user['id'],service.digest(service.uid()),transport.encrypt('second-fixture-token'),0,'second-generation',json.dumps({'notifications':True,'telecom':True,'calls':True}),BASE,BASE))
+        with self.assertRaisesRegex(reminder_pilot.TestCallRejected,'call_device_count_not_one'):
+            self.owner_test_call(delivery=self.sender)
+        self.assertEqual(self.sender.messages,[])
+
+    def test_owner_test_call_requires_existing_consent_and_call_gate(self):
+        service.save_preferences(self.user['id'],{'calls_enabled':False})
+        with self.assertRaisesRegex(reminder_pilot.TestCallRejected,'call_consent_missing'):
+            self.owner_test_call(delivery=self.sender)
+        self.assertEqual(self.sender.messages,[])
+        service.save_preferences(self.user['id'],{'calls_enabled':True,'consent':policy.consent()})
+        with self.assertRaisesRegex(reminder_pilot.TestCallRejected,'delivery_gates_disabled'):
+            self.owner_test_call(delivery=self.sender,overrides={'ENNOIC_REMINDER_CALLS_ENABLED':'false'})
+        self.assertEqual(self.sender.messages,[])
+
+    def test_owner_test_call_rejects_wrong_sender_project_before_marker(self):
+        with self.assertRaisesRegex(reminder_pilot.TestCallRejected,'sender_project_mismatch'):
+            self.owner_test_call(delivery=self.sender,sender_validator=lambda _device:'wrong-project')
+        with database.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) AS n FROM reminder_events WHERE id=?',(reminder_pilot.MARKER_ID,)).fetchone()['n'],0)
+        self.assertEqual(self.sender.messages,[])
+
+    def test_owner_test_call_is_single_use_and_keeps_audit_marker(self):
+        result=self.owner_test_call(delivery=self.sender)
+        self.assertEqual(result,{'result':'sent','reserved':True})
+        self.assertEqual(len(self.sender.messages),1)
+        self.assertEqual(self.sender.messages[0]['payload']['type'],'invite')
+        with database.connection() as db:
+            marker=db.execute('SELECT kind,published,text FROM reminder_events WHERE id=?',(reminder_pilot.MARKER_ID,)).fetchone()
+            self.assertEqual((marker['kind'],marker['published']),('owner_pilot_test_sent',0))
+            self.assertIn('sent',marker['text'])
+            self.assertEqual(db.execute("SELECT COUNT(*) AS n FROM tasks WHERE title='Temporary owner-pilot call test'").fetchone()['n'],0)
+            self.assertEqual(db.execute("SELECT COUNT(*) AS n FROM reminder_cycles WHERE id LIKE 'owner-pilot-test-cycle:%'").fetchone()['n'],0)
+        self.assertEqual(self.owner_test_call(delivery=self.sender),{'result':'rejected','reserved':False,'reason':'already_used'})
+        self.assertEqual(len(self.sender.messages),1)
+
+    def test_owner_test_call_leaves_unrelated_queued_jobs_untouched(self):
+        _task,cycle=self.cycle('Unrelated queued reminder')
+        with database.connection() as db:
+            before=db.execute('SELECT state,run_at FROM reminder_jobs WHERE cycle_id=?',(cycle,)).fetchone()
+        result=self.owner_test_call(delivery=self.sender)
+        with database.connection() as db:
+            after=db.execute('SELECT state,run_at FROM reminder_jobs WHERE cycle_id=?',(cycle,)).fetchone()
+        self.assertEqual(result['result'],'sent')
+        self.assertEqual(tuple(before),tuple(after))
+        self.assertEqual(len(self.sender.messages),1)
+        self.assertEqual(self.sender.messages[0]['payload']['type'],'invite')
+
+    def test_owner_test_call_uncertain_delivery_is_not_retried(self):
+        class UncertainTransport:
+            def __init__(self): self.attempts=0
+            def send(self,*_args):
+                self.attempts+=1
+                raise TimeoutError('provider outcome unknown')
+        sender=UncertainTransport()
+        self.assertEqual(self.owner_test_call(delivery=sender),{'result':'uncertain','reserved':True})
+        with database.connection() as db:
+            marker=db.execute('SELECT kind FROM reminder_events WHERE id=?',(reminder_pilot.MARKER_ID,)).fetchone()
+            self.assertEqual(marker['kind'],'owner_pilot_test_uncertain')
+            self.assertEqual(db.execute('SELECT COUNT(*) AS n FROM reminder_invitations').fetchone()['n'],0)
+        self.assertEqual(self.owner_test_call(delivery=sender),{'result':'rejected','reserved':False,'reason':'already_used'})
+        self.assertEqual(sender.attempts,1)
 
 
 if __name__=='__main__':unittest.main()
